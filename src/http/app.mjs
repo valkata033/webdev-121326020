@@ -106,7 +106,7 @@ export function createApp({ auth, study, health, google, recommend, secureCookie
     res.status(204).end();
   });
   api.post('/groups/:id/members', async (req, res) => {
-    res.status(201).json(await study.join(req.params.id, req.user.id));
+    res.status(201).json(await study.join(string(req.params.id, 'groupId'), req.user.id));
   });
   api.delete('/groups/:id/members/me', async (req, res) => {
     await study.leave(req.params.id, req.user.id);

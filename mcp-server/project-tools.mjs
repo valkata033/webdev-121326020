@@ -40,8 +40,13 @@ function summary({ id, title, subjectId, format, availableSeats, capacity }) {
 export async function callProjectTool(tool, args, services, token) {
   const user = await services.mcpAuth.authenticate(token);
   validate(tool, args);
-  if (tool.name === 'search_study_groups') return (await services.study.groups(args)).map(summary);
+  if (tool.name === 'search_study_groups') {
+    const filters = { ...args };
+    if (filters.subjectId !== undefined) filters.subjectId = filters.subjectId.trim();
+    return (await services.study.groups(filters)).map(summary);
+  }
   if (tool.name === 'list_my_study_groups') return (await services.study.mine(user.id)).map(summary);
-  await services.study.join(args.groupId, user.id);
-  return { groupId: args.groupId, joined: true };
+  const groupId = args.groupId.trim();
+  await services.study.join(groupId, user.id);
+  return { groupId, joined: true };
 }
