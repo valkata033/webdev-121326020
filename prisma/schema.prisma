@@ -20,6 +20,7 @@ model User {
   sessions        Session[]
   memberships     Membership[]
   organizedGroups StudyGroup[]
+  mcpCredential   McpCredential?
 }
 
 model ExternalIdentity {
@@ -29,7 +30,25 @@ model ExternalIdentity {
   user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([provider, subject])
+  @@unique([provider, userId])
   @@index([userId])
+}
+
+model OAuthFlow {
+  stateHash   String   @id
+  verifier    String
+  nonce       String
+  sessionHash String?
+  expiresAt   DateTime
+
+  @@index([expiresAt])
+}
+
+model McpCredential {
+  tokenHash String   @id
+  userId    String   @unique
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Session {

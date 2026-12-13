@@ -8,6 +8,9 @@ process.env.DATABASE_URL = database.href;
 process.env.PORT = '3101';
 process.env.HOST = '127.0.0.1';
 process.env.NODE_ENV = 'development';
+for (const name of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_CALLBACK_URL', 'OPENAI_API_KEY', 'OPENAI_MODEL']) {
+  delete process.env[name];
+}
 
 execFileSync(process.execPath, ['node_modules/prisma/build/index.js', 'migrate', 'deploy'], { stdio: 'pipe' });
 execFileSync(process.execPath, ['prisma/seed.mjs'], { stdio: 'pipe' });

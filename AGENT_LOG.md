@@ -45,3 +45,12 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 - All four Chromium scenarios passed. They verified catalogue loading, empty, error and success states, viewport widths of 380, 768 and 1280 pixels, and keyboard sign-in, joining and sign-out. The suite writes four screenshots to the ignored test results directory.
 - Verified Vite on port 5173 and Express on port 3010 against the demo database. The PostgreSQL suite passed 12 test results; the existing checks reported 12/12 for Exercise 1, 32/32 for Exercise 2 and 8/18 for Exercise 3 on Windows.
 - npm audit reported four high-severity findings in the existing Prisma CLI dependency tree. An audit-recommended major Prisma upgrade and hosted CI database provisioning remain outside this stage.
+
+## 2026-12-13 · Exercise 3 integrations, stage 3
+
+- Implemented Google OIDC and explicit linking with state, nonce, PKCE and password reauthentication. Added the Google controls and verified collision, replay, revoked-session and same-account linking behavior against PostgreSQL with an injected provider.
+- Added the OpenAI Responses adapter, separate consent for each selected request, timeout and current-availability verification. Tests injected responses, errors and timeouts. No Google or OpenAI production credentials or network calls were used in provider tests.
+- Added the three project MCP tools over the study service. Tested real stdio calls, scoped authorization, credential rotation and revocation, tampered arguments and duplicate membership.
+- Created the separate `study_groups_test` database and retained the demonstration data. Prisma generation initially encountered a DLL lock from running local backends; it passed after the prior processes stopped.
+- On Windows Exercise 3 reported 17/18 because of its direct npm invocation. Linux Node.js 22 with PostgreSQL passed Exercises 1, 2 and 3 at 12/12, 32/32 and 18/18 without checker edits. The backend suite and Chromium suite passed with 23 and 5 test results respectively.
+- Backend coverage with a test database reached 100% service lines, branches and functions, and 96.18% overall by lines. Hosted CI still needs a PostgreSQL test connection for the complete gate. Reviewed both Prisma transitive advisories and documented why the audit-suggested version alone does not clear both.

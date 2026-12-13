@@ -5,6 +5,7 @@ import { api } from './api.mjs';
 import { Feedback, Heading } from './ui.jsx';
 import { AuthPage, Catalogue, GroupEditor } from './pages.jsx';
 import { GroupDetails } from './details.jsx';
+import { Account } from './integrations.jsx';
 import './style.css';
 
 function Brand() {
@@ -65,7 +66,7 @@ function App() {
             <NavLink to="/my-groups">Моите групи</NavLink>
           </nav>
           <div className="account">
-            <span className="account-name">{user.email}</span>
+            <Link className="account-name" to="/account" aria-label={'Профил · ' + user.email}>{user.email}</Link>
             <button type="button" className="button plain" disabled={logout.pending} onClick={signOut}>
               {logout.pending ? 'Излизане…' : 'Изход'}
             </button>
@@ -90,6 +91,7 @@ function App() {
         <Route path="/register" element={user ? <Navigate to="/" replace /> : <AuthPage key="register" register />} />
         <Route path="/" element={protectedPage(<Catalogue key="catalogue" user={user} />)} />
         <Route path="/my-groups" element={protectedPage(<Catalogue key="mine" user={user} mine />)} />
+        <Route path="/account" element={protectedPage(<Account user={user} />)} />
         <Route path="/groups/new" element={protectedPage(<GroupEditor key="new" user={user} />)} />
         <Route path="/groups/:id" element={protectedPage(<GroupRoute user={user} />)} />
         <Route path="/groups/:id/edit" element={protectedPage(<GroupRoute user={user} edit />)} />

@@ -10,6 +10,7 @@ One row per agent session. In Gemini CLI, type `/stats` before you quit and copy
 | 2026-11-20 | Codex (Exercise 2 documentation) | — | — | — | — |
 | 2026-12-13 | Codex (Exercise 3 backend and verification) | — | — | — | — |
 | 2026-12-13 | Codex (Exercise 3 React UI and browser tests) | — | — | — | — |
+| 2026-12-13 | Codex (Exercise 3 Google, recommendations and MCP) | — | — | — | — |
 
 Token, credit and cost figures for the Codex sessions were unavailable.
 
@@ -69,8 +70,11 @@ Send the login cookie with protected requests. The production environment uses a
 
 ```powershell
 npm.cmd test
-$env:TEST_DATABASE_URL = $env:DATABASE_URL
+$testUri = [UriBuilder]::new($env:DATABASE_URL)
+$testUri.Path = '/study_groups_test'
+$env:TEST_DATABASE_URL = $testUri.Uri.AbsoluteUri
 npm.cmd run test:integration
+npm.cmd run coverage
 npx.cmd playwright install chromium
 npm.cmd run test:web
 node mcp-server/check.mjs -- node mcp-server/server.js
@@ -80,6 +84,42 @@ node checks/ex3.mjs
 
 Without `TEST_DATABASE_URL`, `npm test` reports a skip for the PostgreSQL suite. The explicit integration command requires the variable. Each integration run applies the migration to a new `test_*` schema, isolated from demo records. The test schema remains available for inspection.
 
-The browser suite builds the frontend and starts Express on port 3101 with a separate seeded PostgreSQL schema. It saves the four catalogue-state screenshots under `test-results/web/`. Test accounts and groups are created through the real API.
+For a fresh local installation, create the separate database once with `docker compose exec db createdb -U study_groups study_groups_test`. The current local container already has that database. Use the existing demo database only for normal app execution.
+
+The browser suite builds the frontend and starts Express on port 3101 with a separate seeded PostgreSQL schema. It saves the four catalogue-state screenshots and two recommendation screenshots under `test-results/web/`. Test accounts and groups are created through the real API.
 
 On Windows, the Exercise 3 checker may report `spawnSync npm ENOENT` because it launches `npm` directly. Run `npm.cmd test` to verify the suite itself.
+
+## Google sign-in
+
+1. In [Google Cloud Console](https://console.cloud.google.com/auth/overview), select or create a project. Under **Google Auth Platform → Branding**, set the app name, support email and developer contact.
+2. Under **Audience**, choose **External** and use **Testing** for the demo. Add the Google account you will use under **Test users**. Under **Data Access**, use the basic `openid` and email scopes.
+3. Under **Clients → Create client**, choose **Web application**. Add the exact **Authorized redirect URI** for each origin used. Vite uses `http://localhost:5173/api/auth/google/callback`. Express on its default port uses `http://localhost:3000/api/auth/google/callback`. For a deployed app use its HTTPS origin followed by `/api/auth/google/callback`. Use the same hostname in the browser as in the configured callback.
+4. Copy the client ID and client secret into the backend's environment or the host's secret manager. Set `GOOGLE_CALLBACK_URL` to the exact registered URI for this backend and restart Express. Vite forwards the callback to Express when using the Vite origin.
+5. To connect a Google account with the same email as an existing profile, first sign in locally. Open **Профил**, enter the current local password and select **Свържи Google**. After Google confirms the link, sign out and verify that **Вход с Google** opens the same profile.
+
+The flow uses signed Google ID token verification, PKCE, a nonce and single-use state bound to the browser. Linking also requires the same active local session that confirmed the password. Automated tests simulate Google; use a real test user to verify the provider end to end. [Google OpenID Connect documentation](https://developers.google.com/identity/openid-connect/openid-connect)
+
+## Recommendations
+
+Set `OPENAI_API_KEY` in the backend's environment or secret manager and `OPENAI_MODEL` to a model available to that API project with Responses API Structured Outputs support. Restart Express. In the catalogue, choose a discipline and optionally a format and Sofia time range. Check the consent box for the specific request if you want to send structured preferences and candidate meeting times to the provider.
+
+The adapter sends the discipline name, format, preferred hours and at most twenty candidates with temporary IDs and their next meeting times. The request uses `store: false`. User IDs, emails, group titles, links and locations stay in the app. A three-second deadline, unavailable credentials, an invalid reply or stale availability trigger deterministic local ranking. The tests use fake model clients and make no paid requests. [OpenAI Responses API](https://platform.openai.com/docs/api-reference/responses/create)
+
+## Project MCP tools
+
+Run the app's migrations, then provision a token for an existing account in the same shell in which you launch the stdio server. The first command generates an environment value without printing it.
+
+```powershell
+$env:MCP_TOKEN = node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+npm.cmd run mcp:token -- set user@example.com
+npm.cmd run --silent mcp
+```
+
+Replace the sample email with the account to authorize. For an MCP client launched separately, inject the same `MCP_TOKEN` and `DATABASE_URL` via its private environment. Run `npm.cmd run mcp:token -- revoke user@example.com` to disable the credential. Setting a new token replaces the old token for that account. The database holds only its SHA-256 hash and seven-day expiry.
+
+`search_study_groups` accepts optional `subjectId` and `format`; `list_my_study_groups` takes no arguments; `join_study_group` accepts `groupId`. Each acts on the account resolved from the token. The lecture tools continue to work without a project token.
+
+## Dependency audit
+
+The four npm entries arise from two advisories, `deepmerge-ts <8.0.0` and `effect <=3.22.0`, propagated through `@prisma/config` and `prisma`. The current lock retains Prisma even for `--omit=dev` through the optional peer of `@prisma/client`. npm suggests Prisma 7.10.1, but that release still declares Effect 3.20.0. Test a matched Prisma CLI/client upgrade on an isolated branch with a supported patched Effect, regenerate the client, verify migration parity and run the complete PostgreSQL and browser suites before deployment. An upstream Prisma release pinning both corrected packages avoids a transitive override. [DeepmergeTS advisory](https://github.com/advisories/GHSA-ggr8-5vv4-36mx), [Effect advisory](https://github.com/advisories/GHSA-7589-6fvf-x4pw), [Prisma v7 upgrade guide](https://www.prisma.io/docs/orm/more/upgrade-guides/upgrading-versions/upgrading-to-prisma-7)

@@ -48,12 +48,12 @@ A screen that only handles "it worked" is a screen that lies to the user on the 
 
 ## The model feature
 
-- [ ] **It shows that it is thinking.** A model call is slow and a free service may have been asleep; a frozen button is the worst possible answer.
-  - how I checked:
-- [ ] **It shows when it failed,** and the rest of the screen still works.
-  - how I checked:
-- [ ] **The user can tell the model's suggestion from a fact.** It is labelled as a suggestion, not presented as data the app knows.
-  - how I checked:
+- [x] **It shows that it is thinking.** A model call is slow and a free service may have been asleep; a frozen button is the worst possible answer.
+  - how I checked: Playwright pauses the real recommendation HTTP request and captures the loading status before releasing it.
+- [x] **It shows when it failed,** and the rest of the screen still works.
+  - how I checked: AC-13 times out a simulated model and checks the failure flag and the usable local response. The UI displays the flag as a local fallback message. The browser test checks the local result without provider access.
+- [x] **The user can tell the model's suggestion from a fact.** It is labelled as a suggestion, not presented as data the app knows.
+  - how I checked: The service tests distinguish model order and local order, and the UI presents a separate label for each source.
 
 ## Decisions
 
@@ -65,4 +65,4 @@ A screen that only handles "it worked" is a screen that lies to the user on the 
 <!-- Screenshots of at least the four states of one screen, and of the model feature
      thinking and failing. A link to them is enough; they do not have to be in the repo. -->
 
-Run `npm run test:web` to capture `catalogue-loading.png`, `catalogue-empty.png`, `catalogue-error.png` and `catalogue-success.png` under `test-results/web/`. The model checklist remains open until the recommendation feature is implemented.
+Run `npm run test:web` to capture `catalogue-loading.png`, `catalogue-empty.png`, `catalogue-error.png`, `catalogue-success.png`, `recommendations-loading.png` and `recommendations-local.png` under `test-results/web/`.

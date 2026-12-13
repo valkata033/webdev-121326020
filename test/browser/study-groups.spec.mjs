@@ -225,3 +225,29 @@ test('AC-7 two browsers racing for one seat see success and a full-group state',
     await Promise.all(contexts.map((context) => context.close()));
   }
 });
+
+test('recommendation UI reports a local result and Google is disabled without configuration', async ({ page, request }, info) => {
+  const student = await account(request, 'recommendation');
+  await page.goto('/login');
+  await expect(page.getByRole('button', { name: 'Вход с Google · недостъпен' })).toBeDisabled();
+  await signIn(page, student);
+  const recommendations = page.getByRole('region', { name: 'Препоръки' });
+  await recommendations.getByRole('button', { name: 'Настрой предпочитания' }).click();
+  await recommendations.getByLabel('Дисциплина за препоръки').selectOption({ label: 'Web Development' });
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  await page.route('**/api/recommendations', async (route) => {
+    await gate;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await recommendations.getByRole('button', { name: 'Покажи препоръки' }).click();
+    await expect(recommendations.getByRole('status')).toHaveText('Подготвяме препоръките…');
+    await page.screenshot({ path: info.outputPath('recommendations-loading.png') });
+  } finally {
+    release();
+  }
+  await expect(recommendations.getByRole('status')).toHaveText('Локално подреждане.');
+  await expect(recommendations.getByRole('link', { name: demo })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('recommendations-local.png') });
+});

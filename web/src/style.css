@@ -64,7 +64,9 @@ h1:focus, main:focus { outline: none; }
 nav, .account { display: flex; align-items: center; gap: var(--s2); }
 nav a { display: inline-flex; align-items: center; min-height: 44px; border-radius: 10px; padding-inline: var(--s3); color: var(--muted); text-decoration: none; font-weight: 650; white-space: nowrap; }
 nav a[aria-current="page"] { color: var(--blue-dark); background: var(--blue-soft); }
-.account-name { max-width: 26ch; overflow-wrap: anywhere; color: var(--muted); font-size: var(--small); }
+.account-name { display: inline-flex; align-items: center; min-height: 44px; max-width: 26ch; overflow-wrap: anywhere; color: var(--muted); font-size: var(--small); }
+.consent { display: flex; align-items: center; gap: var(--s3); font-weight: 400; }
+.consent input { flex: 0 0 24px; width: 24px; margin: 0; }
 .site-footer { border-top: 1px solid var(--line); padding-block: var(--s4); color: var(--muted); font-size: var(--small); }
 .site-footer .container { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); }
 

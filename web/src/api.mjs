@@ -14,6 +14,7 @@ const translations = new Map([
   ['Membership not found.', 'Няма активно членство в тази група.'],
   ['End must be after start.', 'Краят на срещата трябва да е след началото.'],
   ['Invalid meeting link.', 'Въведете валиден HTTP или HTTPS линк.'],
+  ['Invalid preferred time windows.', 'Въведете валиден часови диапазон.'],
 ]);
 
 export async function api(path, { method = 'GET', body, signal } = {}) {
@@ -35,7 +36,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
       ? 'Проверете въведените данни и опитайте отново.'
       : 'Заявката не успя. Опитайте отново.');
     const error = Object.assign(new Error(message), { status: response.status });
-    if (response.status === 401 && !['/auth/login', '/auth/me'].includes(path)) {
+    if (response.status === 401 && !['/auth/login', '/auth/me', '/auth/google/link'].includes(path)) {
       window.dispatchEvent(new Event('session-expired'));
     }
     throw error;

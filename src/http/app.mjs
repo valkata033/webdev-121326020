@@ -1,15 +1,21 @@
 import express from 'express';
 import { join } from 'node:path';
 import { DomainError } from '../services/errors.mjs';
-import { credentials, format, groupInput, sessionInput, string } from './input.mjs';
+import { credentials, format, groupInput, recommendationInput, sessionInput, string } from './input.mjs';
+import { oauthLifetime } from '../services/google-auth.mjs';
 
 const cookieName = 'study_session';
 const statuses = { invalid: 400, unauthorized: 401, forbidden: 403, missing: 404, conflict: 409 };
+const stateCookie = 'study_google_state';
+const cookieToken = (req, name) => req.get('cookie')?.match(
+  new RegExp('(?:^|;\\s*)' + name + '=([\\w-]{43})(?:;|$)'),
+)?.[1];
 
-export function createApp({ auth, study, health, secureCookies = false, webRoot }) {
+export function createApp({ auth, study, health, google, recommend, secureCookies = false, webRoot }) {
   const app = express();
   const api = express.Router();
   const cookie = { httpOnly: true, sameSite: 'lax', secure: secureCookies, path: '/' };
+  const flowCookie = { ...cookie, path: '/api/auth/google' };
   app.disable('x-powered-by');
   app.use(express.json({ limit: '16kb' }));
   app.get('/health', async (_req, res) => {
@@ -36,8 +42,28 @@ export function createApp({ auth, study, health, secureCookies = false, webRoot 
     const { token, expiresAt, user } = await auth.login(credentials(req.body, false));
     res.cookie(cookieName, token, { ...cookie, expires: expiresAt }).json(user);
   });
+  api.get('/auth/google/status', (_req, res) => res.json({ enabled: !!google }));
+  api.get('/auth/google/start', async (_req, res) => {
+    if (!google) return res.redirect('/login?google=disabled');
+    const { state, url } = await google.start();
+    res.cookie(stateCookie, state, { ...flowCookie, maxAge: oauthLifetime }).redirect(url);
+  });
+  api.get('/auth/google/callback', async (req, res) => {
+    res.set('Referrer-Policy', 'no-referrer').clearCookie(stateCookie, flowCookie);
+    if (!google) return res.redirect('/login?google=disabled');
+    const token = cookieToken(req, cookieName);
+    const state = typeof req.query.state === 'string' ? req.query.state : null;
+    const code = typeof req.query.code === 'string' && req.query.code.length <= 2048 ? req.query.code : null;
+    const result = await google.complete({ state, code, token, browserState: cookieToken(req, stateCookie) });
+    if (result.session) {
+      res.cookie(cookieName, result.session.token, { ...cookie, expires: result.session.expiresAt });
+      return res.redirect('/');
+    }
+    const page = token && result.code !== 'link-required' ? '/account' : '/login';
+    res.redirect(page + '?google=' + result.code);
+  });
   api.use(async (req, _res, next) => {
-    req.sessionToken = req.get('cookie')?.match(/(?:^|;\s*)study_session=([\w-]{43})(?:;|$)/)?.[1];
+    req.sessionToken = cookieToken(req, cookieName);
     req.user = await auth.authenticate(req.sessionToken);
     next();
   });
@@ -46,6 +72,19 @@ export function createApp({ auth, study, health, secureCookies = false, webRoot 
     res.clearCookie(cookieName, cookie).status(204).end();
   });
   api.get('/auth/me', (req, res) => res.json(req.user));
+  api.post('/auth/google/link', async (req, res) => {
+    if (!google) throw new DomainError('missing', 'Google sign-in is unavailable.');
+    const password = req.body?.password;
+    if (typeof password !== 'string' || password.length < 1 || password.length > 128) {
+      throw new DomainError('invalid', 'Invalid password.');
+    }
+    const { state, url } = await google.startLink(req.sessionToken, password);
+    res.cookie(stateCookie, state, { ...flowCookie, maxAge: oauthLifetime }).json({ url });
+  });
+  if (recommend) {
+    api.post('/recommendations', async (req, res) =>
+      res.json(await recommend(req.user.id, recommendationInput(req.body))));
+  }
   api.get('/subjects', async (_req, res) => res.json(await study.subjects()));
   api.get('/groups', async (req, res) => {
     const filters = {};
@@ -90,7 +129,7 @@ export function createApp({ auth, study, health, secureCookies = false, webRoot 
   api.use((_req, res) => res.status(404).json({ error: 'Endpoint not found.' }));
   if (webRoot) {
     app.use(express.static(webRoot, { index: false }));
-    app.get(['/', '/login', '/register', '/groups/new', '/groups/:id', '/groups/:id/edit', '/my-groups'],
+    app.get(['/', '/login', '/register', '/account', '/groups/new', '/groups/:id', '/groups/:id/edit', '/my-groups'],
       (_req, res) => res.sendFile(join(webRoot, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } }));
   }
   app.use((_req, res) => res.status(404).json({ error: 'Endpoint not found.' }));

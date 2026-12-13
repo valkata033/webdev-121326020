@@ -63,3 +63,17 @@ export function sessionInput(body) {
   if (!url || !['https:', 'http:'].includes(url.protocol)) invalid('Invalid meeting link.');
   return { ...input, link };
 }
+
+export function recommendationInput(body) {
+  const subjectId = string(body?.subjectId, 'subjectId');
+  const mode = body.format == null ? null : format(body.format);
+  const windows = body.windows ?? [];
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!Array.isArray(windows) || windows.length > 5 || windows.some((window) =>
+    typeof window?.start !== 'string' || typeof window?.end !== 'string'
+    || !time.test(window.start) || !time.test(window.end) || window.start === window.end)) {
+    invalid('Invalid preferred time windows.');
+  }
+  return { subjectId, format: mode, windows: windows.map(({ start, end }) => ({ start, end })),
+    allowProvider: body.allowProvider === true };
+}

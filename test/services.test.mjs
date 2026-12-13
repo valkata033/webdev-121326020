@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { authService } from '../src/services/auth.mjs';
+import { authService, digest, randomToken } from '../src/services/auth.mjs';
+import { googleAuthService } from '../src/services/google-auth.mjs';
+import { mcpAuthService } from '../src/services/mcp-auth.mjs';
+import { recommendationService } from '../src/services/recommendations.mjs';
+import { DomainError } from '../src/services/errors.mjs';
+import { googleProvider } from '../src/providers/google.mjs';
+import { openAIClient } from '../src/model/openai.mjs';
 import { studyService } from '../src/services/study.mjs';
 
 test('local accounts persist only hashes and revoke sessions on logout', async () => {
@@ -98,4 +104,203 @@ test('group service enforces membership, capacity and organizer rules', async ()
   assert.deepEqual([...members], ['member']);
   await service.remove('group', 'member');
   await assert.rejects(service.detail('group'), { code: 'missing' });
+});
+
+test('Google OAuth rejects expired, revoked or invalid flows and handles identity races', async () => {
+  const local = { id: 'local', email: 'local@example.invalid' };
+  const other = { id: 'other', email: 'other@example.invalid' };
+  const token = randomToken();
+  const flows = new Map();
+  let claims;
+  let identity;
+  let winner;
+  let link;
+  let authError;
+  const data = {
+    saveOAuthFlow: (flow) => flows.set(flow.stateHash, flow),
+    consumeOAuthFlow(hash) {
+      const flow = flows.get(hash);
+      flows.delete(hash);
+      return flow;
+    },
+    identityUser() {
+      const result = identity;
+      identity = winner;
+      return result;
+    },
+    linkIdentity: () => link,
+    createExternalUser: () => null,
+  };
+  const auth = {
+    authenticate() {
+      if (authError) throw authError;
+      return local;
+    },
+    verifyPassword() {},
+    issueSession: (user) => ({ user }),
+  };
+  const provider = {
+    authorizationUrl: ({ state }) => '/authorize?state=' + state,
+    exchange: (_code, flow) => ({
+      authorizedParty: true, nonce: flow.nonce, verified: true, subject: 'subject',
+      email: local.email, ...claims,
+    }),
+  };
+  const service = googleAuthService(data, auth, provider);
+  const finish = (flow, sessionToken = token) => service.complete({
+    state: flow.state, browserState: flow.state, code: 'code', token: sessionToken,
+  });
+  const expired = await service.start();
+  flows.get(digest(expired.state)).expiresAt = new Date(0);
+  assert.deepEqual(await finish(expired), { code: 'invalid' });
+  const noCode = await service.start();
+  assert.deepEqual(await service.complete({ state: noCode.state, browserState: noCode.state }), { code: 'invalid' });
+  const wrongSession = await service.startLink(token, 'password');
+  assert.deepEqual(await finish(wrongSession, randomToken()), { code: 'invalid' });
+
+  const revoked = await service.startLink(token, 'password');
+  authError = new DomainError('unauthorized', 'Revoked session.');
+  assert.deepEqual(await finish(revoked), { code: 'invalid' });
+  authError = undefined;
+  const unavailable = await service.startLink(token, 'password');
+  authError = new Error('test data error');
+  await assert.rejects(finish(unavailable), authError);
+  authError = undefined;
+
+  for (const invalid of [{ subject: 1 }, { subject: '' }, { subject: 'a'.repeat(256) },
+    { email: 1 }, { email: 'a'.repeat(255) }, { email: 'invalid-address' }]) {
+    claims = invalid;
+    assert.deepEqual(await finish(await service.start()), { code: 'invalid' });
+  }
+  claims = undefined;
+  identity = other;
+  assert.deepEqual(await finish(await service.startLink(token, 'password')), { code: 'conflict' });
+  identity = undefined;
+  winner = local;
+  link = false;
+  assert.deepEqual(await finish(await service.startLink(token, 'password')), { code: 'linked' });
+  identity = undefined;
+  winner = other;
+  assert.deepEqual(await finish(await service.startLink(token, 'password')), { code: 'conflict' });
+  identity = undefined;
+  winner = undefined;
+  assert.deepEqual(await finish(await service.startLink(token, 'password')), { code: 'conflict' });
+  winner = local;
+  assert.deepEqual(await finish(await service.start()), { code: 'signed-in', session: { user: local } });
+});
+
+test('MCP tokens expire, are hashed and rotate independently of web sessions', async () => {
+  const user = { id: 'user', email: 'user@example.invalid' };
+  let credential;
+  let storedHash;
+  const service = mcpAuthService({
+    userByEmail: (email) => email === user.email ? user : null,
+    mcpCredential: (hash) => hash === storedHash ? credential : null,
+    setMcpCredential(id, hash, expiresAt) {
+      assert.equal(id, user.id);
+      storedHash = hash;
+      credential = { expiresAt, user };
+    },
+    revokeMcpCredential() { credential = null; },
+  });
+  const token = randomToken();
+  await assert.rejects(service.authenticate(), { code: 'unauthorized' });
+  await assert.rejects(service.configure('missing@example.invalid', token, false), { code: 'missing' });
+  await assert.rejects(service.configure(user.email, 'invalid', false), { code: 'invalid' });
+  await service.configure(' USER@EXAMPLE.INVALID ', token, false);
+  assert.equal(storedHash, digest(token));
+  assert.deepEqual(await service.authenticate(token), user);
+  credential.expiresAt = new Date(0);
+  await assert.rejects(service.authenticate(token), { code: 'unauthorized' });
+  const replacement = randomToken();
+  await service.configure(user.email, replacement, false);
+  await assert.rejects(service.authenticate(token), { code: 'unauthorized' });
+  await service.configure(user.email, undefined, true);
+  await assert.rejects(service.authenticate(replacement), { code: 'unauthorized' });
+});
+
+test('recommendation fallback handles overnight preferences, ties and malformed model results', async () => {
+  const now = () => Date.parse('2030-01-15T00:00:00Z');
+  const at = (hours) => '2030-01-15T' + hours + ':00Z';
+  const group = (id, times) => ({ id, format: 'ONLINE', availableSeats: 2,
+    studySessions: times.map((startsAt) => ({ startsAt })) });
+  let groups = [group('b', [at('01:00')]), group('a', [at('01:00')]), group('no-meeting', []),
+    group('daytime', [at('07:00')]), group('evening', [at('21:00')])];
+  const data = {
+    subject: (id) => id === 'subject' ? { name: 'Algorithms' } : null,
+    groups: () => groups,
+  };
+  const prefs = { subjectId: 'subject', format: null, windows: [{ start: '22:00', end: '04:00' }], allowProvider: true };
+  const local = recommendationService(data, null, { now });
+  assert.deepEqual(await local('user', { ...prefs, subjectId: 'missing' }), { source: 'local', groups: [] });
+  assert.deepEqual((await local('user', prefs)).groups.map(({ id }) => id), ['a', 'b', 'evening']);
+  const noTime = await local('user', { ...prefs, windows: [] });
+  assert.deepEqual(noTime.groups.map(({ id }) => id), ['a', 'b', 'daytime']);
+  let response;
+  let calls = 0;
+  const recommend = recommendationService(data, { rank() { calls++; return response; } }, { now });
+  for (response of [undefined, {}, { ids: [] }, { ids: ['c1', 'c2', 'c3', 'c4'] }, { ids: [1] }]) {
+    assert.equal((await recommend('user', prefs)).source, 'local');
+  }
+  groups = [];
+  assert.deepEqual(await recommend('user', prefs), { source: 'local', groups: [] });
+  assert.equal(calls, 5);
+  groups = [group('no-meeting', []), group('past-only', ['2029-01-01T12:00:00Z'])];
+  response = { ids: ['c1'] };
+  assert.equal((await recommend('user', prefs)).source, 'model');
+});
+
+test('Google adapter builds a PKCE authorization URL and passes the exchanged token to the verifier', async () => {
+  const callbackUrl = 'http://localhost:5173/api/auth/google/callback';
+  const config = { clientId: randomUUID(), clientSecret: randomUUID(), callbackUrl };
+  const flow = { state: randomToken(), nonce: randomToken(), verifier: randomToken(), linking: true };
+  const idToken = randomUUID();
+  const provider = googleProvider(config, {
+    async request(url, options) {
+      assert.equal(url, 'https://oauth2.googleapis.com/token');
+      assert.equal(options.body.get('code_verifier'), flow.verifier);
+      assert.equal(options.body.get('redirect_uri'), callbackUrl);
+      return Response.json({ id_token: idToken });
+    },
+    async verify(options) {
+      assert.deepEqual(options, { idToken, audience: config.clientId });
+      return { getPayload: () => ({ sub: 'subject', email: 'user@example.invalid', email_verified: true,
+        nonce: flow.nonce, azp: config.clientId }) };
+    },
+  });
+  assert.equal(googleProvider(), null);
+  assert.throws(() => googleProvider({ ...config, callbackUrl: 'http://example.invalid/api/auth/google/callback' }));
+  const authorization = new URL(provider.authorizationUrl(flow));
+  assert.equal(authorization.origin, 'https://accounts.google.com');
+  assert.equal(authorization.searchParams.get('state'), flow.state);
+  assert.equal(authorization.searchParams.get('nonce'), flow.nonce);
+  assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
+  assert.ok(!authorization.href.includes(flow.verifier));
+  assert.equal(authorization.searchParams.get('prompt'), 'select_account');
+  assert.deepEqual(await provider.exchange('code', flow), {
+    subject: 'subject', email: 'user@example.invalid', verified: true, nonce: flow.nonce, authorizedParty: true,
+  });
+});
+
+test('OpenAI adapter uses structured output with storage disabled and surfaces provider failures', async () => {
+  const signal = new AbortController().signal;
+  const input = { subject: 'Algorithms', candidates: [{ id: 'c1', format: 'ONLINE' }] };
+  let response = Response.json({ status: 'completed', output: [
+    { type: 'message', content: [{ type: 'output_text', text: '{"ids":["c1"]}' }] },
+  ] });
+  const client = openAIClient({ apiKey: randomToken(), model: 'test-model' }, async (url, options) => {
+    assert.equal(url, 'https://api.openai.com/v1/responses');
+    assert.equal(options.signal, signal);
+    const body = JSON.parse(options.body);
+    assert.deepEqual(JSON.parse(body.input), input);
+    assert.equal(body.store, false);
+    assert.equal(body.text.format.strict, true);
+    return response;
+  });
+  assert.equal(openAIClient(), null);
+  assert.deepEqual(await client.rank(input, { signal }), { ids: ['c1'] });
+  response = new Response(null, { status: 429 });
+  await assert.rejects(client.rank(input, { signal }), /Model request failed/);
+  response = Response.json({ status: 'incomplete', output: [] });
+  await assert.rejects(client.rank(input, { signal }), /Invalid model response/);
 });

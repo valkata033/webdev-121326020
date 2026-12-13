@@ -14,6 +14,7 @@ Study Groups helps TU-Sofia students find, join and organize study groups and se
 - Test the lecture MCP server: `node mcp-server/check.mjs -- node mcp-server/server.js`.
 - Run `npm test` for the course and backend tests. Set `TEST_DATABASE_URL` and run `npm run test:integration` for PostgreSQL acceptance tests. See [USAGE.md](USAGE.md).
 - Install Chromium via `npx playwright install chromium`, then run `npm run test:web` with `TEST_DATABASE_URL` for browser acceptance tests.
+- Use a separate `study_groups_test` database for the automated PostgreSQL and browser tests. Provider setup and MCP token rotation are documented in [USAGE.md](USAGE.md).
 
 ## Conventions
 - Backend folders are `src/http/` for Express, `src/services/` for business rules, `src/data/` for Prisma access and `prisma/` for schema and migrations. React/Vite lives in `web/`.
@@ -38,7 +39,7 @@ that talks to the database directly is a second, unguarded way into your data: n
 
 ## The MCP server
 - Preserve the Exercise 1 lecture tools in `mcp-server/`.
-- The planned project tools call the same services as HTTP. They resolve the user via `MCP_TOKEN` and enforce the same authorization rules.
+- The project tools call the same services as HTTP. They resolve the user via a hashed, expiring `MCP_TOKEN` and enforce the same authorization rules.
 - Adding a tool means adding a row to the table in `SPEC.md` too.
 
 ## Tests and coverage

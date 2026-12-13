@@ -1,6 +1,8 @@
 const readline = require('node:readline');
 const fs = require('node:fs');
 const path = require('node:path');
+const project = import('./project-tools.mjs');
+let runtime;
 
 // The lectures, read once when the server starts.
 const lectures = JSON.parse(fs.readFileSync(path.join(__dirname, 'lectures.json'), 'utf8'));
@@ -34,7 +36,7 @@ function send(reply) {
 }
 
 // Decide what to answer. Return the reply, or null to answer nothing.
-function handle(msg) {
+async function handle(msg) {
   if (msg.method === 'initialize') {
     return {
       jsonrpc: '2.0',
@@ -50,11 +52,12 @@ function handle(msg) {
     return null; // a notification: it has no id and gets no reply
   }
   if (msg.method === 'tools/list') {
-    return { jsonrpc: '2.0', id: msg.id, result: { tools: tools } };
+    const { projectTools } = await project;
+    return { jsonrpc: '2.0', id: msg.id, result: { tools: [...tools, ...projectTools] } };
   }
   if (msg.method === 'tools/call') {
-    const name = msg.params.name;
-    const args = msg.params.arguments || {};
+    const name = msg.params?.name;
+    const args = msg.params?.arguments ?? {};
     if (name === 'find_lecture') {
       const lecture = lectures.find((l) => l.number === args.number);
       if (!lecture) {
@@ -65,6 +68,19 @@ function handle(msg) {
     }
     if (name === 'list_lectures') {
       return textResult(msg.id, lectures.map((l) => l.number + '. ' + l.title).join('\n'), false);
+    }
+    const { projectTools, callProjectTool } = await project;
+    const tool = projectTools.find((entry) => entry.name === name);
+    if (tool) {
+      try {
+        runtime ??= import('../src/runtime.mjs');
+        const services = await runtime;
+        const result = await callProjectTool(tool, args, services, process.env.MCP_TOKEN);
+        return textResult(msg.id, JSON.stringify(result), false);
+      } catch (error) {
+        const { DomainError } = await import('../src/services/errors.mjs');
+        return textResult(msg.id, error instanceof DomainError ? error.message : 'Study Groups is unavailable.', true);
+      }
     }
     // A tool we never offered: the message itself is wrong, so it is a protocol error.
     return { jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: 'Unknown tool: ' + name } };
@@ -77,9 +93,30 @@ function handle(msg) {
 }
 
 const lines = readline.createInterface({ input: process.stdin });
+const pending = new Set();
 
 lines.on('line', (line) => {
-  console.error('got: ' + line);
-  const reply = handle(JSON.parse(line));
-  if (reply) send(reply);
+  const task = respond(line).finally(() => pending.delete(task));
+  pending.add(task);
 });
+
+lines.on('close', async () => {
+  await Promise.allSettled(pending);
+  if (runtime) await (await runtime.catch(() => null))?.close();
+});
+
+async function respond(line) {
+  let message;
+  try {
+    message = JSON.parse(line);
+  } catch {
+    send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+    return;
+  }
+  try {
+    const reply = await handle(message);
+    if (reply && message?.id !== undefined) send(reply);
+  } catch {
+    send({ jsonrpc: '2.0', id: message?.id ?? null, error: { code: -32600, message: 'Invalid request' } });
+  }
+}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api, groupPath } from './api.mjs';
 import { Empty, Feedback, FormatOptions, GroupCard, Heading, LoadState, useLoad } from './ui.jsx';
+import { GoogleLogin, Recommendations } from './integrations.jsx';
 
 export function AuthPage({ register = false, onLogin, notice }) {
   const navigate = useNavigate();
@@ -46,6 +47,7 @@ export function AuthPage({ register = false, onLogin, notice }) {
           {state.pending ? 'Изпращане…' : register ? 'Регистрация' : 'Вход'}
         </button>
       </form>
+      {!register && <GoogleLogin />}
       <p className="muted">{register ? 'Имате профил? ' : 'Нямате профил? '}
         <Link to={register ? '/login' : '/register'}>{register ? 'Влезте' : 'Регистрирайте се'}</Link>
       </p>
@@ -104,6 +106,7 @@ export function Catalogue({ user, mine = false }) {
         </>;
       }}</LoadState>
     </section>
+    {!mine && subjects.data && <Recommendations subjects={names} user={user} />}
   </div>;
 }
 

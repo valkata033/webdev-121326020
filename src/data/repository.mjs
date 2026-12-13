@@ -8,6 +8,7 @@ function present({ _count, ...group }) {
 }
 
 export function repository(db) {
+  const publicUser = { id: true, email: true };
   return {
     async createUser(data) {
       try {
@@ -23,6 +24,53 @@ export function repository(db) {
       where: { tokenHash }, include: { user: { select: { id: true, email: true } } },
     }),
     deleteSession: (tokenHash) => db.session.deleteMany({ where: { tokenHash } }),
+    async saveOAuthFlow(flow) {
+      await db.$transaction([
+        db.oAuthFlow.deleteMany({ where: { expiresAt: { lte: new Date() } } }),
+        db.oAuthFlow.create({ data: flow }),
+      ]);
+    },
+    async consumeOAuthFlow(stateHash) {
+      try {
+        return await db.oAuthFlow.delete({ where: { stateHash } });
+      } catch (error) {
+        if (error.code === 'P2025') return null;
+        throw error;
+      }
+    },
+    async identityUser(provider, subject) {
+      const identity = await db.externalIdentity.findUnique({
+        where: { provider_subject: { provider, subject } },
+        select: { user: { select: publicUser } },
+      });
+      return identity?.user;
+    },
+    async createExternalUser(email, provider, subject) {
+      try {
+        return await db.user.create({
+          data: { email, identities: { create: { provider, subject } } }, select: publicUser,
+        });
+      } catch (error) {
+        if (error.code === 'P2002') return null;
+        throw error;
+      }
+    },
+    async linkIdentity(userId, provider, subject) {
+      try {
+        await db.externalIdentity.create({ data: { userId, provider, subject } });
+        return true;
+      } catch (error) {
+        if (error.code === 'P2002') return false;
+        throw error;
+      }
+    },
+    mcpCredential: (tokenHash) => db.mcpCredential.findUnique({
+      where: { tokenHash }, include: { user: { select: publicUser } },
+    }),
+    setMcpCredential: (userId, tokenHash, expiresAt) => db.mcpCredential.upsert({
+      where: { userId }, update: { tokenHash, expiresAt }, create: { userId, tokenHash, expiresAt },
+    }),
+    revokeMcpCredential: (userId) => db.mcpCredential.deleteMany({ where: { userId } }),
     subjects: () => db.subject.findMany({ orderBy: { name: 'asc' } }),
     subject: (id) => db.subject.findUnique({ where: { id } }),
     async groups(where) {
