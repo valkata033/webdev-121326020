@@ -73,6 +73,20 @@ test('R4 catalogue and join normalize identifiers consistently across HTTP and M
   assert.deepEqual(joins, [['group', 'student'], ['group', 'student']]);
 });
 
+test('R5 unsupported JSON charset or encoding is a 415 client error', async (t) => {
+  const api = await localApi(t, {
+    auth: { register: () => assert.fail('Invalid JSON must not reach registration') },
+  });
+  for (const headers of [
+    { 'Content-Type': 'application/json; charset=iso-8859-1' },
+    { 'Content-Type': 'application/json', 'Content-Encoding': 'unknown' },
+  ]) {
+    const response = await fetch(api + '/auth/register', { method: 'POST', headers, body: '{}' });
+    assert.equal(response.status, 415);
+    assert.deepEqual(await response.json(), { error: 'Unsupported request media type.' });
+  }
+});
+
 test('local accounts persist only hashes and revoke sessions on logout', async () => {
   let user;
   let session;
