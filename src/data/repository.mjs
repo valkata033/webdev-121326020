@@ -93,6 +93,17 @@ export function repository(db) {
         id: user.id,
         label: user.email.split('@')[0],
       })).sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+      const labelCounts = new Map();
+      for (const { label } of participants) labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1);
+      const labelNumbers = new Map();
+      for (const participant of participants) {
+        const { label } = participant;
+        if (labelCounts.get(label) > 1) {
+          const number = (labelNumbers.get(label) ?? 0) + 1;
+          labelNumbers.set(label, number);
+          participant.label = label + ' (' + number + ')';
+        }
+      }
       return { ...present(details), participants };
     },
     async createGroup(data) {
