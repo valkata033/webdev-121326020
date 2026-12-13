@@ -45,8 +45,13 @@ export function groupInput(body, partial = false) {
 function date(value, field) {
   const text = string(value, field);
   const timestamp = new Date(text);
-  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(text)
-      || Number.isNaN(timestamp.getTime())) invalid('Invalid ' + field + '. Use ISO 8601 with timezone.');
+  const calendar = text.slice(0, 10);
+  const utcDay = new Date(calendar + 'T00:00:00Z');
+  if (!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(text)
+      || Number.isNaN(timestamp.getTime()) || Number.isNaN(utcDay.getTime())
+      || utcDay.toISOString().slice(0, 10) !== calendar) {
+    invalid('Invalid ' + field + '. Use ISO 8601 with timezone.');
+  }
   return timestamp;
 }
 
