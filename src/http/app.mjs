@@ -138,6 +138,7 @@ export function createApp({ auth, study, health, google, recommend, secureCookie
     if (error instanceof DomainError) return res.status(statuses[error.code]).json({ error: error.message });
     if (error.status === 400) return res.status(400).json({ error: 'Invalid request.' });
     if (error.status === 413) return res.status(413).json({ error: 'Request is too large.' });
+    if (error.status === 415) return res.status(415).json({ error: 'Unsupported request media type.' });
     console.error('Request failed', error.code ?? error.name);
     res.status(500).json({ error: 'Unexpected server error.' });
   });
