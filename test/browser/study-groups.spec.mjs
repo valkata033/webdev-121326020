@@ -3,6 +3,31 @@ import { expect, test } from '@playwright/test';
 
 const demo = 'Web Development practice';
 
+test.describe('meeting time in Europe/Sofia', () => {
+  test.use({ timezoneId: 'Europe/Sofia' });
+
+  test('R1 AC-12 changing only the location preserves both meeting instants', async ({ page, request }) => {
+    const owner = await account(request, 'meeting-time');
+    await signIn(page, owner);
+    const path = await createGroup(page, 'Meeting time ' + owner.id.slice(0, 8));
+    const startsAt = '2027-10-31T01:30:45.123Z';
+    const endsAt = '2027-10-31T02:30:15.456Z';
+    const created = await page.request.post('/api' + path + '/sessions', {
+      data: { startsAt, endsAt, format: 'IN_PERSON', location: 'Room A' },
+    });
+    expect(created.status()).toBe(201);
+    await page.reload();
+    await page.getByRole('button', { name: 'Редактирай срещата' }).click();
+    await page.getByLabel('Място').fill('Room B');
+    await page.getByRole('button', { name: 'Запази срещата' }).click();
+    await expect(page.getByText('Срещата е обновена.')).toBeVisible();
+    const group = await (await page.request.get('/api' + path)).json();
+    expect(group.studySessions).toEqual([
+      expect.objectContaining({ location: 'Room B', startsAt, endsAt }),
+    ]);
+  });
+});
+
 function credentials(prefix) {
   return { email: prefix + '-' + randomUUID().slice(0, 8) + '@example.invalid', password: randomUUID() };
 }
