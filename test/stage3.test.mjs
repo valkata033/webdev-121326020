@@ -48,6 +48,7 @@ test('OAuth, recommendations and MCP with PostgreSQL', { skip: !databaseUrl && '
   let modelCalls = 0;
   let mode;
   let changeAvailability;
+  const failures = [];
   const modelFake = {
     rank(input, { signal }) {
       modelCalls++;
@@ -61,6 +62,9 @@ test('OAuth, recommendations and MCP with PostgreSQL', { skip: !databaseUrl && '
       if (mode === 'duplicate') return { ids: ['c1', 'c1'] };
       if (mode === 'recheck') return changeAvailability().then(() => ({ ids: ['c1'] }));
       return { ids: ['c2', 'c1'] };
+    },
+    reportFailure(error) {
+      failures.push(error instanceof Error ? error.name : error);
     },
   };
   const app = createApp({
@@ -182,6 +186,7 @@ test('OAuth, recommendations and MCP with PostgreSQL', { skip: !databaseUrl && '
     const result = await recommendations();
     assertLocal(result);
     assert.equal(result.providerFailed, true);
+    assert.equal(failures.at(-1), 'DeadlineError');
     assert.equal(modelCalls, calls + 1);
     assert.deepEqual(await snapshot(), before);
   });
@@ -192,6 +197,7 @@ test('OAuth, recommendations and MCP with PostgreSQL', { skip: !databaseUrl && '
     assertLocal(await recommendations());
     mode = 'duplicate';
     assertLocal(await recommendations());
+    assert.deepEqual(failures.slice(-2), ['invalid_candidate_ids', 'invalid_candidate_ids']);
     const calls = modelCalls;
     assertLocal(await recommendations({ ...preferences, allowProvider: false }));
     assert.equal(modelCalls, calls);
@@ -204,6 +210,7 @@ test('OAuth, recommendations and MCP with PostgreSQL', { skip: !databaseUrl && '
     changeAvailability = () => study.update('right-first', owner.id, { capacity: 1 });
     const rechecked = await recommendations();
     assert.equal(rechecked.source, 'local');
+    assert.equal(failures.at(-1), 'stale_candidates');
     assert.ok(!rechecked.groups.some(({ id }) => id === 'right-first' || id === 'foreign'));
   });
 

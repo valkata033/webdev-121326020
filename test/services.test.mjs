@@ -248,6 +248,8 @@ test('recommendation fallback handles overnight preferences, ties and malformed 
   groups = [group('no-meeting', []), group('past-only', ['2029-01-01T12:00:00Z'])];
   response = { ids: ['c1'] };
   assert.equal((await recommend('user', prefs)).source, 'model');
+  const unavailable = recommendationService(data, { rank() { throw new Error('test outage'); } }, { now });
+  assert.equal((await unavailable('user', prefs)).providerFailed, true);
 });
 
 test('Google adapter builds a PKCE authorization URL and passes the exchanged token to the verifier', async () => {
@@ -286,21 +288,69 @@ test('OpenAI adapter uses structured output with storage disabled and surfaces p
   const signal = new AbortController().signal;
   const input = { subject: 'Algorithms', candidates: [{ id: 'c1', format: 'ONLINE' }] };
   let response = Response.json({ status: 'completed', output: [
-    { type: 'message', content: [{ type: 'output_text', text: '{"ids":["c1"]}' }] },
+    { type: 'reasoning', summary: [] },
+    { type: 'message', content: [
+      { type: 'output_text', text: '{"ids":' },
+      { type: 'output_text', text: '["c1"]}' },
+    ] },
   ] });
-  const client = openAIClient({ apiKey: randomToken(), model: 'test-model' }, async (url, options) => {
+  const logs = [];
+  const client = openAIClient({ apiKey: randomToken(), model: 'gpt-6-luna' }, async (url, options) => {
     assert.equal(url, 'https://api.openai.com/v1/responses');
     assert.equal(options.signal, signal);
     const body = JSON.parse(options.body);
     assert.deepEqual(JSON.parse(body.input), input);
     assert.equal(body.store, false);
     assert.equal(body.text.format.strict, true);
+    assert.deepEqual(body.text.format.schema.properties.ids.items.enum, ['c1']);
+    assert.deepEqual(body.reasoning, { effort: 'none' });
+    assert.equal(body.max_output_tokens, 512);
     return response;
-  });
+  }, (line) => logs.push(JSON.parse(line)));
   assert.equal(openAIClient(), null);
   assert.deepEqual(await client.rank(input, { signal }), { ids: ['c1'] });
-  response = new Response(null, { status: 429 });
-  await assert.rejects(client.rank(input, { signal }), /Model request failed/);
-  response = Response.json({ status: 'incomplete', output: [] });
-  await assert.rejects(client.rank(input, { signal }), /Invalid model response/);
+  assert.deepEqual(logs, []);
+
+  const privateText = 'private@example.invalid';
+  response = Response.json({ error: {
+    code: 'insufficient_quota', message: privateText, param: privateText,
+  } }, { status: 429, headers: { 'x-request-id': 'req_a11ce0' } });
+  await assert.rejects(client.rank(input, { signal }), (error) => {
+    client.reportFailure(error, 150);
+    return error.reason === 'http_error';
+  });
+  assert.deepEqual(logs.at(-1), {
+    event: 'openai_recommendation_fallback', reason: 'http_error', elapsedMs: 150,
+    maxOutputTokens: 512, reasoningEffort: 'none', httpStatus: 429,
+    errorCode: 'insufficient_quota', requestId: 'req_a11ce0',
+  });
+  response = Response.json({
+    status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' },
+    usage: { output_tokens: 512, output_tokens_details: { reasoning_tokens: 510 } }, output: [],
+  });
+  await assert.rejects(client.rank(input, { signal }), (error) => {
+    client.reportFailure(error, 600);
+    return error.reason === 'response_not_completed';
+  });
+  assert.equal(logs.at(-1).incompleteReason, 'max_output_tokens');
+  assert.equal(logs.at(-1).reasoningTokens, 510);
+  assert.ok(!JSON.stringify(logs).includes(privateText));
+
+  response = Response.json({ status: 'completed', output: [
+    { type: 'message', content: [{ type: 'refusal', refusal: privateText }] },
+  ] });
+  await assert.rejects(client.rank(input, { signal }), { reason: 'refusal' });
+  response = Response.json({ status: 'completed', output: [
+    { type: 'message', content: [{ type: 'output_text', text: privateText }] },
+  ] });
+  await assert.rejects(client.rank(input, { signal }), { reason: 'invalid_output_json' });
+  response = Response.json({ status: 'completed', output: [] });
+  await assert.rejects(client.rank(input, { signal }), { reason: 'missing_output_text' });
+
+  const otherModel = openAIClient({ apiKey: randomToken(), model: 'test-model' }, (_url, options) => {
+    const body = JSON.parse(options.body);
+    assert.equal(Object.hasOwn(body, 'reasoning'), false);
+    throw new Error(privateText);
+  });
+  await assert.rejects(otherModel.rank(input, { signal }), { reason: 'network_error', message: 'network_error' });
 });

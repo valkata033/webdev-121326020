@@ -1,10 +1,18 @@
+export class DeadlineError extends Error {
+  constructor() {
+    super('Provider timeout');
+    this.name = 'DeadlineError';
+  }
+}
+
 export async function withDeadline(timeoutMs, work) {
   const controller = new AbortController();
   let timer;
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => {
-      controller.abort();
-      reject(new Error('Provider timeout'));
+      const error = new DeadlineError();
+      reject(error);
+      controller.abort(error);
     }, timeoutMs);
   });
   try {

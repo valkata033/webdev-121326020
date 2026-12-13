@@ -102,11 +102,26 @@ On Windows, the Exercise 3 checker may report `spawnSync npm ENOENT` because it 
 
 The flow uses signed Google ID token verification, PKCE, a nonce and single-use state bound to the browser. Linking also requires the same active local session that confirmed the password. Automated tests simulate Google; use a real test user to verify the provider end to end. [Google OpenID Connect documentation](https://developers.google.com/identity/openid-connect/openid-connect)
 
+On 2026-12-13 the deployment operator confirmed successful Google sign-in in Microsoft Edge on the public Render site. Chrome displayed a Safe Browsing warning during sign-in, and its cause remains unknown. If it recurs, stop at the warning and record the displayed hostname and path without query parameters. Check the affected URL in the [Google Safe Browsing report](https://transparencyreport.google.com/safe-browsing/search?url=study-groups-vwg1.onrender.com) and, if you own the Search Console property, review its [Security Issues report](https://support.google.com/webmasters/answer/9044101).
+
 ## Recommendations
 
 Set `OPENAI_API_KEY` in the backend's environment or secret manager and `OPENAI_MODEL` to a model available to that API project with Responses API Structured Outputs support. Restart Express. In the catalogue, choose a discipline and optionally a format and Sofia time range. Check the consent box for the specific request if you want to send structured preferences and candidate meeting times to the provider.
 
-The adapter sends the discipline name, format, preferred hours and at most twenty candidates with temporary IDs and their next meeting times. The request uses `store: false`. User IDs, emails, group titles, links and locations stay in the app. A three-second deadline, unavailable credentials, an invalid reply or stale availability trigger deterministic local ranking. The tests use fake model clients and make no paid requests. [OpenAI Responses API](https://platform.openai.com/docs/api-reference/responses/create)
+The adapter sends the discipline name, format, preferred hours and at most twenty candidates with temporary IDs and their next meeting times. The request uses `store: false`. User IDs, emails, group titles, links and locations stay in the app. The request has an eight-second deadline and a 512-token output limit. For `gpt-6-luna` it sets `reasoning.effort` to `none`. Unavailable credentials, timeout, invalid replies and stale availability trigger deterministic local ranking. The tests use fake model clients and make no paid requests. [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
+After deploying the diagnostic change, open the Render web service's **Logs**, select **Live tail**, and search for `openai_recommendation_fallback`. Submit one recommendation with consent and at least one eligible group. Each failure produces one compact event with a reason and elapsed time. When available, it includes the HTTP status, an allowlisted OpenAI error code or parameter, request ID, incomplete reason and token counts. The event excludes API keys, prompts, model output and free-text error messages. [Render runtime logs](https://render.com/docs/logging)
+
+| Log reason or fields | What to check |
+| --- | --- |
+| `http_error`, 401 or 403 | Render key, API project and model permissions. |
+| `http_error`, 404 or `model_not_found` | Model ID and access for the project associated with the key. |
+| `http_error`, 429 | `insufficient_quota` indicates a quota or billing issue. `rate_limit_exceeded` indicates a rate limit. |
+| `http_error`, 400 | Read the safe `errorCode` and `errorParam` fields for an unsupported option or schema error. |
+| `timeout` or `network_error` | Check provider latency or connectivity. A timeout ends the local wait. |
+| `response_not_completed` | `incompleteReason` distinguishes a token cap from content filtering when supplied. |
+| `refusal`, `missing_output_text`, `invalid_output_json`, `invalid_response` | The provider response could not be used. |
+| `invalid_candidate_ids`, `stale_candidates` | Output validation or the availability recheck rejected the ranking. |
 
 ## Project MCP tools
 
@@ -128,7 +143,7 @@ The four npm entries arise from two advisories, `deepmerge-ts <8.0.0` and `effec
 
 ## Deploy on Render Free with Neon Free
 
-The public instance is [Study Groups](https://study-groups-vwg1.onrender.com). On 2026-12-13, the HTTPS health route, home page, static assets, registration, login, catalogue and group detail, local recommendations and logout were checked on the live service. Google sign-in reported disabled; there was no live OpenAI call. The operator confirmed that Neon migrations succeeded. The unchanged Exercise 4 checker passed all 34 checks in Linux, including the public URL checks. See [READINESS.md](READINESS.md) for measured results.
+The public instance is [Study Groups](https://study-groups-vwg1.onrender.com). On 2026-12-13, the HTTPS health route, home page, static assets, registration, local login, catalogue and group detail, local recommendations and logout were checked on the live service. The operator confirmed successful Neon migrations and later confirmed live Google sign-in in Edge. The Chrome warning remains under investigation. A live OpenAI call remains unverified. The unchanged Exercise 4 checker passed all 34 checks in Linux, including the public URL checks. See [READINESS.md](READINESS.md) for measured results.
 
 1. In the [Neon Console](https://console.neon.tech), create a **Free** project. Choose a region near the Render service and create a database for the public demo, for example `study_groups`. Open **Connect**, select its branch, database and role, and copy the **direct** TLS connection string. Keep the provider's SSL parameters. Keep `study_groups_test` in local or CI PostgreSQL. [Neon connection instructions](https://neon.com/docs/connect/connect-from-any-app)
 2. From the approved release checkout, install the locked dependencies and run the migrations once using the direct Neon URL. The optional seed creates the public demo catalogue. In PowerShell, enter the URL into that process without echoing it.

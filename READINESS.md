@@ -67,10 +67,11 @@ One local Chromium navigation with an existing session, no artificial network de
 ## Known gaps by risk
 
 1. **High — dependency advisories.** The current Prisma CLI tree has two upstream advisories reported as four high-severity findings. A compatible remediation has not been validated.
-2. **Medium — live provider checks pending.** Google sign-in reports disabled on the public service. The OpenAI path has not been exercised with real provider consent and credentials. The production smoke confirmed local recommendations.
+2. **Medium — Chrome Safe Browsing warning during Google sign-in.** On 2026-12-13, the deployment operator confirmed a successful live Google sign-in in Microsoft Edge and reported a Safe Browsing warning in Chrome. The exact blocked URL and the cause are still unknown.
 3. **Medium — cold starts.** Response samples exist for the running public service. A controlled cold-start measurement is still open.
+4. **Medium — live OpenAI verification pending.** The production smoke confirmed local recommendations with provider consent off. A live OpenAI request remains unverified.
 
-**How I checked:** The Docker install reported the existing audit findings. The public Google status endpoint returned `enabled: false`, and the recommendation request explicitly used `allowProvider: false`. There was no controlled idle interval before the public smoke run.
+**How I checked:** The Docker install reported the existing audit findings. The public OAuth start endpoint returned a redirect to `accounts.google.com` with the HTTPS callback on the Render origin. Google's public report displayed “No available data” for the homepage, OAuth start and callback. The Edge sign-in and Chrome warning are operator observations. The recommendation request used `allowProvider: false`, and there was no controlled idle interval before the public smoke run. [Google Safe Browsing report](https://transparencyreport.google.com/safe-browsing/search?url=study-groups-vwg1.onrender.com)
 
 ## Model in production
 

@@ -31,17 +31,20 @@ function rank(groups, prefs, now) {
 
 function resolveResult(result, offered, current) {
   const ids = result?.ids;
-  if (!Array.isArray(ids) || !ids.length || ids.length > 3 || new Set(ids).size !== ids.length) return null;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 3
+      || new Set(ids).size !== ids.length || !ids.every((id) => offered.has(id))) {
+    return { failure: 'invalid_candidate_ids' };
+  }
   const visible = new Map(current.map(({ group }) => [group.id, group]));
   const groups = ids.map((id) => visible.get(offered.get(id)));
-  return groups.every(Boolean) ? groups : null;
+  return groups.every(Boolean) ? { groups } : { failure: 'stale_candidates' };
 }
 
 function fallback(groups) {
   return { source: 'local', groups: groups.slice(0, 3).map(({ group }) => group) };
 }
 
-export function recommendationService(data, model, { timeoutMs = 3_000, now = Date.now } = {}) {
+export function recommendationService(data, model, { timeoutMs = 8_000, now = Date.now } = {}) {
   return async function recommend(userId, preferences) {
     const available = async () => rank(await data.groups({
       subjectId: preferences.subjectId, memberships: { none: { userId } },
@@ -60,16 +63,21 @@ export function recommendationService(data, model, { timeoutMs = 3_000, now = Da
       };
     });
     let result;
+    const started = performance.now();
     try {
       result = await withDeadline(timeoutMs, (signal) => model.rank({
         subject: subject.name, format: preferences.format, windows: preferences.windows,
         timeZone: 'Europe/Sofia', candidates: examples,
       }, { signal }));
-    } catch {
+    } catch (error) {
+      model.reportFailure?.(error, Math.round(performance.now() - started));
       return { ...fallback(await available()), providerFailed: true };
     }
+    const elapsedMs = Math.round(performance.now() - started);
     const current = await available();
-    const groups = resolveResult(result, offered, current);
-    return groups ? { source: 'model', groups } : { ...fallback(current), providerFailed: true };
+    const { groups, failure } = resolveResult(result, offered, current);
+    if (groups) return { source: 'model', groups };
+    model.reportFailure?.(failure, elapsedMs);
+    return { ...fallback(current), providerFailed: true };
   };
 }
