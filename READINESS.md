@@ -69,17 +69,18 @@ One local Chromium navigation with an existing session, no artificial network de
 1. **High — dependency advisories.** The current Prisma CLI tree has two upstream advisories reported as four high-severity findings. A compatible remediation has not been validated.
 2. **Medium — Chrome Safe Browsing warning during Google sign-in.** On 2026-12-13, the deployment operator confirmed a successful live Google sign-in in Microsoft Edge and reported a Safe Browsing warning in Chrome. The exact blocked URL and the cause are still unknown.
 3. **Medium — cold starts.** Response samples exist for the running public service. A controlled cold-start measurement is still open.
-4. **Medium — live OpenAI verification pending.** The production smoke confirmed local recommendations with provider consent off. A live OpenAI request remains unverified.
 
-**How I checked:** The Docker install reported the existing audit findings. The public OAuth start endpoint returned a redirect to `accounts.google.com` with the HTTPS callback on the Render origin. Google's public report displayed “No available data” for the homepage, OAuth start and callback. The Edge sign-in and Chrome warning are operator observations. The recommendation request used `allowProvider: false`, and there was no controlled idle interval before the public smoke run. [Google Safe Browsing report](https://transparencyreport.google.com/safe-browsing/search?url=study-groups-vwg1.onrender.com)
+**How I checked:** The Docker install reported the existing audit findings. The public OAuth start endpoint returned a redirect to `accounts.google.com` with the HTTPS callback on the Render origin. Google's public report displayed “No available data” for the homepage, OAuth start and callback. The Edge sign-in and Chrome warning are operator observations. There was no controlled idle interval before the public smoke run. [Google Safe Browsing report](https://transparencyreport.google.com/safe-browsing/search?url=study-groups-vwg1.onrender.com)
 
 ## Model in production
 
 With per-request consent the app sends the discipline name, format/time preferences and up to 20 candidates with temporary IDs plus next meeting times. Emails, account IDs, real group IDs, titles, links and locations stay in the app. The adapter requests `store: false`. Missing settings, timeout, 429 or invalid candidates trigger deterministic local fallback. Availability is checked again after the model returns.
 
-Pricing example on 2026-12-13 for the candidate `gpt-5.4-mini`: $0.75 per million uncached input tokens and $4.50 per million output tokens. An illustrative 1,000 input and 150 output tokens would cost **$0.001425**. The token counts are assumptions. No production model or actual charge has been measured. [Model capabilities and prices](https://developers.openai.com/api/docs/models/gpt-5.4-mini)
+On 2026-12-13 the deployment operator confirmed a successful live recommendation with `gpt-6-luna` after consenting to the provider request. The public UI displayed “Предложения от модела” and OpenAI Usage reported **181 tokens**. The input/output breakdown and actual charge were not supplied.
 
-**How I checked:** AC-13 and AC-14 use a simulated client for a timeout, invalid candidate IDs and a group that becomes full. Playwright captured [waiting](docs/screenshots/recommendations-loading.png) and the [local result after a simulated timeout](docs/screenshots/recommendations-local.png).
+The published standard rates for `gpt-6-luna` on 2026-12-13 were $0.10 per million uncached input tokens and $0.50 per million output tokens. An illustrative split of 160 uncached input and 21 output tokens would cost **$0.0000265**. This split is an assumption for the pricing example, and the actual charge remains unknown. [Model capabilities and prices](https://developers.openai.com/api/docs/models/gpt-6-luna)
+
+**How I checked:** The live result and token count come from the deployment operator's observation of the public interface and OpenAI Usage. AC-13 and AC-14 use a simulated client for a timeout, invalid candidate IDs and a group that becomes full. Playwright captured [waiting](docs/screenshots/recommendations-loading.png) and the [local result after a simulated timeout](docs/screenshots/recommendations-local.png).
 
 ## MCP in production
 
