@@ -223,6 +223,41 @@ test('AC-6 AC-9 AC-10 AC-11 AC-12 group management, roles and session lifecycle'
   }
 });
 
+test('R3 AC-11 duplicate email prefixes have distinct organizer choices', async ({ page, request, playwright }) => {
+  const owner = await account(request, 'transfer-owner');
+  await signIn(page, owner);
+  const path = await createGroup(page, 'Transfer ' + owner.id.slice(0, 8), 3);
+  const prefix = 'participant-' + randomUUID();
+  const memberIds = [];
+  const member = await playwright.request.newContext({ baseURL: new URL(page.url()).origin });
+  try {
+    for (const domain of ['one.invalid', 'two.invalid']) {
+      const identity = { email: prefix + '@' + domain, password: randomUUID() };
+      const created = await member.post('/api/auth/register', { data: identity });
+      expect(created.status()).toBe(201);
+      memberIds.push((await created.json()).id);
+      expect((await member.post('/api/auth/login', { data: identity })).ok()).toBe(true);
+      expect((await member.post('/api' + path + '/members')).status()).toBe(201);
+    }
+  } finally {
+    await member.dispose();
+  }
+  await page.reload();
+  const selector = page.getByLabel('Нов организатор');
+  const options = selector.locator('option:not([disabled])');
+  await expect(options).toHaveCount(2);
+  const labels = await options.allTextContents();
+  expect(new Set(labels).size).toBe(2);
+  expect(labels.join(' ')).not.toContain('@');
+  await selector.selectOption({ label: await options.filter({ hasText: prefix }).evaluateAll(
+    (choices, id) => choices.find((choice) => choice.value === id).textContent, memberIds[1],
+  ) });
+  await page.getByRole('button', { name: 'Прехвърли ролята' }).click();
+  await expect(page.getByText('Ролята е прехвърлена.')).toBeVisible();
+  const group = await (await page.request.get('/api' + path)).json();
+  expect(group.organizerId).toBe(memberIds[1]);
+});
+
 test('AC-7 two browsers racing for one seat see success and a full-group state', async ({ page, request, browser }) => {
   const owner = await account(request, 'race-owner');
   await signIn(page, owner);
