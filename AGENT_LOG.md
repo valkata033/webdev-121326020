@@ -54,3 +54,11 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 - Created the separate `study_groups_test` database and retained the demonstration data. Prisma generation initially encountered a DLL lock from running local backends; it passed after the prior processes stopped.
 - On Windows Exercise 3 reported 17/18 because of its direct npm invocation. Linux Node.js 22 with PostgreSQL passed Exercises 1, 2 and 3 at 12/12, 32/32 and 18/18 without checker edits. The backend suite and Chromium suite passed with 23 and 5 test results respectively.
 - Backend coverage with a test database reached 100% service lines, branches and functions, and 96.18% overall by lines. Hosted CI still needs a PostgreSQL test connection for the complete gate. Reviewed both Prisma transitive advisories and documented why the audit-suggested version alone does not clear both.
+
+## 2026-12-13 · Exercise 4 local production verification
+
+- Built the multi-stage Linux Node.js 22 image and ran it as UID 1000 on an overridden container port. Applied migrations and seed only in an isolated schema in `study_groups_test`. Smoke-tested the health route, HTML and built assets, protected catalogue, login cookie flags and logout.
+- Configured temporary PostgreSQL 16 service containers for GitHub Actions test and coverage jobs. Both local coverage gates passed in Linux. Hosted CI still awaits a push.
+- The first Chromium layout audit found a mobile shift during session loading. Separated the loading screen from the authenticated shell and aligned the catalogue skeleton with its first row. The Linux browser run measured less than 0.005 observed shift at the three requested widths, with zero first-card displacement. The touch-target and waterfall tests passed, and six Playwright screenshots are stored in the repository.
+- Linux results were 12/12 for Exercise 1, 32/32 for Exercise 2, 18/18 for Exercise 3, 28/29 for Exercise 4, and 7/7 for Playwright. Exercise 5 remains 3/6 and the combined pre-defence check 4/7.
+- Documented verified local behavior, Render/Neon setup, pricing assumptions and open production checks in `READINESS.md`. The real HTTPS origin, Google/OAuth and OpenAI calls remain pending.

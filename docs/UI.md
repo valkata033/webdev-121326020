@@ -15,8 +15,8 @@ the text is readable, and nothing jumps around while it loads.
   - how I checked: Reviewed the shared spacing and type tokens in `web/src/style.css`.
 - [x] **Responsive at 380, 768 and 1280 pixels wide.** No horizontal scrollbar, no text running under another element.
   - how I checked: The catalogue browser test changes the viewport to each width and asserts that the document does not overflow.
-- [ ] **Nothing jumps while the page loads.** Images and cards reserve their space before their content arrives.
-  - how I checked: Catalogue skeletons reserve the minimum card height. A full layout-shift measurement across pages is pending.
+- [x] **Nothing jumps while the page loads.** Images and cards reserve their space before their content arrives.
+  - how I checked: Delayed the catalogue API in Chromium and measured the first card against the skeleton. At 380, 768 and 1280 pixels it moved 0 px. The sum of observed layout shifts without recent input was 0.00000, 0.00293 and 0.00193 respectively in the local run.
 
 ## The four states, on every screen
 
@@ -43,8 +43,8 @@ A screen that only handles "it worked" is a screen that lies to the user on the 
   - how I checked: Reviewed the native labels and used accessible names to drive authentication, filtering and edit forms in Chromium.
 - [x] **The page has a correct `<title>` and `lang`.**
   - how I checked: The catalogue browser test asserts the document title and `lang="bg"`.
-- [ ] **Touch targets are at least 44 pixels.**
-  - how I checked: CSS sets at least 44 pixels for buttons and navigation, and the catalogue search field was measured at the three requested widths. A full touch-target audit is pending.
+- [x] **Touch targets are at least 44 pixels.**
+  - how I checked: Chromium asserted at least 44 × 44 CSS pixels for rendered links, buttons, inputs and selects. Checked catalogue and recommendations at all three widths and the login, registration, account, personal groups, group detail, group creation/editing and meeting views at 380 px.
 
 ## The model feature
 
@@ -65,4 +65,14 @@ A screen that only handles "it worked" is a screen that lies to the user on the 
 <!-- Screenshots of at least the four states of one screen, and of the model feature
      thinking and failing. A link to them is enough; they do not have to be in the repo. -->
 
-Run `npm run test:web` to capture `catalogue-loading.png`, `catalogue-empty.png`, `catalogue-error.png`, `catalogue-success.png`, `recommendations-loading.png` and `recommendations-local.png` under `test-results/web/`.
+Playwright captured the local production build against the isolated PostgreSQL test database. The catalogue error capture intentionally interrupts the request in Chromium. The recommendation captures use a simulated model timeout on the server.
+
+![Catalogue loading with reserved cards](screenshots/catalogue-loading.png)
+
+- [Empty catalogue](screenshots/catalogue-empty.png)
+- [Catalogue error and retry](screenshots/catalogue-error.png)
+- [Catalogue with a matching group](screenshots/catalogue-success.png)
+- [Recommendations waiting for the model](screenshots/recommendations-loading.png)
+- [Recommendations falling back after the simulated model timeout](screenshots/recommendations-local.png)
+
+Run `npm run test:web` to regenerate the captures under `test-results/web/`.

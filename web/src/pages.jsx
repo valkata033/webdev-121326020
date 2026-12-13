@@ -92,7 +92,7 @@ export function Catalogue({ user, mine = false }) {
     {subjects.error && <div className="panel stack"><Feedback error={subjects.error} />
       <button className="button secondary fit" onClick={subjects.reload}>Презареди дисциплините</button></div>}
     <section className="stack" aria-label="Списък с групи">
-      <LoadState resource={resource} cards>{([groups]) => {
+      <LoadState resource={resource} cards heading={mine ? 'Членства' : 'Каталог'}>{([groups]) => {
         const visible = groups.filter((group) => !query ||
           [group.title, names.get(group.subjectId)].some((value) => value?.toLocaleLowerCase('bg').includes(query)));
         return <>
@@ -106,7 +106,7 @@ export function Catalogue({ user, mine = false }) {
         </>;
       }}</LoadState>
     </section>
-    {!mine && subjects.data && <Recommendations subjects={names} user={user} />}
+    {!mine && <Recommendations subjects={names} user={user} />}
   </div>;
 }
 

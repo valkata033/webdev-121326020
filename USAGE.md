@@ -11,6 +11,7 @@ One row per agent session. In Gemini CLI, type `/stats` before you quit and copy
 | 2026-12-13 | Codex (Exercise 3 backend and verification) | — | — | — | — |
 | 2026-12-13 | Codex (Exercise 3 React UI and browser tests) | — | — | — | — |
 | 2026-12-13 | Codex (Exercise 3 Google, recommendations and MCP) | — | — | — | — |
+| 2026-12-13 | Codex (Exercise 4 Docker, CI and deployment readiness) | — | — | — | — |
 
 Token, credit and cost figures for the Codex sessions were unavailable.
 
@@ -123,3 +124,23 @@ Replace the sample email with the account to authorize. For an MCP client launch
 ## Dependency audit
 
 The four npm entries arise from two advisories, `deepmerge-ts <8.0.0` and `effect <=3.22.0`, propagated through `@prisma/config` and `prisma`. The current lock retains Prisma even for `--omit=dev` through the optional peer of `@prisma/client`. npm suggests Prisma 7.10.1, but that release still declares Effect 3.20.0. Test a matched Prisma CLI/client upgrade on an isolated branch with a supported patched Effect, regenerate the client, verify migration parity and run the complete PostgreSQL and browser suites before deployment. An upstream Prisma release pinning both corrected packages avoids a transitive override. [DeepmergeTS advisory](https://github.com/advisories/GHSA-ggr8-5vv4-36mx), [Effect advisory](https://github.com/advisories/GHSA-7589-6fvf-x4pw), [Prisma v7 upgrade guide](https://www.prisma.io/docs/orm/more/upgrade-guides/upgrading-versions/upgrading-to-prisma-7)
+
+## Deploy on Render Free with Neon Free
+
+1. In the [Neon Console](https://console.neon.tech), create a **Free** project. Choose a region near the Render service and create a database for the public demo, for example `study_groups`. Open **Connect**, select its branch, database and role, and copy the **direct** TLS connection string. Keep the provider's SSL parameters. Keep `study_groups_test` in local or CI PostgreSQL. [Neon connection instructions](https://neon.com/docs/connect/connect-from-any-app)
+2. From the approved release checkout, install the locked dependencies and run the migrations once using the direct Neon URL. The optional seed creates the public demo catalogue. In PowerShell, enter the URL into that process without echoing it.
+
+   ```powershell
+   npm.cmd ci
+   $env:DATABASE_URL = [Net.NetworkCredential]::new('', (Read-Host 'Neon direct URL' -AsSecureString)).Password
+   npm.cmd run db:migrate
+   # Optional, to show sample subjects and a group on the public demo.
+   npm.cmd run db:seed
+   Remove-Item Env:DATABASE_URL
+   ```
+
+   Run future migrations as a release step before deploying new code. Render's Free web tier does not include its managed pre-deploy command. [Render deploy steps](https://render.com/docs/deploys)
+3. In Render choose **New → Web Service**, authorize the GitHub repository, select the approved deployed branch, choose **Docker** and **Free**, use the repository root and `./Dockerfile`, and set the health-check path to `/health`. Disable auto-deploy during initial setup if migrations are run manually. Express serves the HTML, bundled assets and API from one hostname. [Render web services](https://render.com/docs/web-services)
+4. Configure Render environment values with the table in [READINESS.md](READINESS.md). Use `HOST=0.0.0.0`, `NODE_ENV=production` and Render's `PORT` (default 10000). Set `TRUST_PROXY=1` for direct use behind Render's ingress and verify forwarded headers after deployment. Put the TLS Neon URL in the Render dashboard as `DATABASE_URL`. A pooled URL is available in Neon if runtime connections require it; continue to use the direct URL for release migrations.
+5. After Render assigns the hostname, register the exact public HTTPS URI ending in `/api/auth/google/callback` in Google and set `GOOGLE_CALLBACK_URL` to it. Set provider credentials only in the backend environment. Google is disabled when its configuration is absent. Recommendations work locally without OpenAI configuration.
+6. Deploy only the approved revision. Check the public HTTPS `/health` and `/`, and test login and the catalogue from a real browser. Record the measured timings, OAuth and provider results, then put the verified origin without trailing slash in `course.json` and run `node checks/ex4.mjs`.

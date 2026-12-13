@@ -55,6 +55,10 @@ function App() {
   const protectedPage = (element) => user ? element
     : <Navigate to="/login" replace state={{ from: location.pathname }} />;
 
+  if (session.loading) return <main className="container main">
+    <Feedback loading="Проверка на сесията…" />
+  </main>;
+
   return <>
     <a className="skip" href="#main">Към съдържанието</a>
     <header className="site-header">
@@ -76,7 +80,6 @@ function App() {
     </header>
     <main id="main" className="container main" tabIndex={-1}>
       <Feedback error={logout.error} />
-      {session.loading && <Feedback loading="Проверка на сесията…" />}
       {session.error && <section className="panel stack">
         <Heading title="Връзка със сървъра" />
         <Feedback error={session.error} />
@@ -85,7 +88,7 @@ function App() {
           setAttempt((value) => value + 1);
         }}>Опитайте отново</button>
       </section>}
-      {!session.loading && !session.error && <Routes>
+      {!session.error && <Routes>
         <Route path="/login" element={user ? <Navigate to="/" replace /> : <AuthPage key="login" notice={session.notice}
           onLogin={(account) => setSession({ user: account })} />} />
         <Route path="/register" element={user ? <Navigate to="/" replace /> : <AuthPage key="register" register />} />

@@ -66,7 +66,8 @@ nav a { display: inline-flex; align-items: center; min-height: 44px; border-radi
 nav a[aria-current="page"] { color: var(--blue-dark); background: var(--blue-soft); }
 .account-name { display: inline-flex; align-items: center; min-height: 44px; max-width: 26ch; overflow-wrap: anywhere; color: var(--muted); font-size: var(--small); }
 .consent { display: flex; align-items: center; gap: var(--s3); font-weight: 400; }
-.consent input { flex: 0 0 24px; width: 24px; margin: 0; }
+.consent input { flex: 0 0 44px; width: 44px; height: 44px; min-height: 44px; margin: 0; }
+.google-login { min-height: 44px; }
 .site-footer { border-top: 1px solid var(--line); padding-block: var(--s4); color: var(--muted); font-size: var(--small); }
 .site-footer .container { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); }
 
@@ -84,6 +85,7 @@ input, select { min-width: 0; width: 100%; min-height: 46px; border: 1px solid #
 input::placeholder { color: var(--muted); }
 select:disabled { background: #f3f6fa; }
 .button { display: inline-flex; justify-content: center; align-items: center; min-height: 44px; padding: var(--s2) var(--s4); border: 1px solid transparent; border-radius: 10px; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer; }
+.main a, .main button, .header-content a, .header-content button { min-width: 44px; }
 .button:disabled { cursor: default; opacity: .7; }
 .button.primary { background: var(--blue); color: white; }
 .button.primary:hover:enabled { background: var(--blue-dark); }
@@ -135,6 +137,7 @@ select:disabled { background: #f3f6fa; }
 
 @media (max-width: 900px) {
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards .skeleton:nth-child(3) { display: none; }
   .container { width: min(1120px, calc(100% - var(--s5) * 2)); }
   .auth-intro, .hero { padding: var(--s6); }
 }
@@ -153,6 +156,7 @@ select:disabled { background: #f3f6fa; }
 }
 @media (max-width: 470px) {
   .cards, .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .cards .skeleton:nth-child(2) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }

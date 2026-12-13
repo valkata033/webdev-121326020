@@ -11,12 +11,13 @@ const cookieToken = (req, name) => req.get('cookie')?.match(
   new RegExp('(?:^|;\\s*)' + name + '=([\\w-]{43})(?:;|$)'),
 )?.[1];
 
-export function createApp({ auth, study, health, google, recommend, secureCookies = false, webRoot }) {
+export function createApp({ auth, study, health, google, recommend, secureCookies = false, trustProxy = false, webRoot }) {
   const app = express();
   const api = express.Router();
   const cookie = { httpOnly: true, sameSite: 'lax', secure: secureCookies, path: '/' };
   const flowCookie = { ...cookie, path: '/api/auth/google' };
   app.disable('x-powered-by');
+  app.set('trust proxy', trustProxy);
   app.use(express.json({ limit: '16kb' }));
   app.get('/health', async (_req, res) => {
     try {

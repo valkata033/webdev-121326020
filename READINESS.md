@@ -1,0 +1,87 @@
+# Study Groups deployment readiness
+
+## Live URL
+
+Public deployment is pending. The selected hosts are Render Free for the single Express/React origin and Neon Free for PostgreSQL. `course.json` deliberately has an empty `liveUrl` until the public address is verified. Follow the [deployment instructions](USAGE.md#deploy-on-render-free-with-neon-free).
+
+**How I checked:** Built `study-groups:exercise4` locally and ran it on `http://127.0.0.1:3018` with `PORT=8080` inside the container. Both migrations and the seed ran in a new schema in `study_groups_test`. The running image returned 200 from `/health`, `/`, both bundled assets and a direct React group URL. The HTML had the Study Groups title. Register/login returned 201/200, the authenticated catalogue returned the seeded group, and the signed-in unknown API route returned 404. After deploy, repeat the checks over HTTPS with `node checks/ex4.mjs`.
+
+## Environment variables
+
+| Variable | Where | Value or purpose |
+| --- | --- | --- |
+| `HOST` | Runtime | `0.0.0.0` inside Docker and Render. Local Node defaults to loopback. |
+| `PORT` | Runtime | Render's assigned port. Docker default is 3000. |
+| `NODE_ENV` | Runtime | `production` for the public Express service. |
+| `TRUST_PROXY` | Runtime | `1` for the single trusted hop on a direct Render ingress path. Defaults to off when run directly. |
+| `DATABASE_URL` | Backend secret | Neon TLS connection string on Render. Use the direct URL for release migrations. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | Backend configuration | OAuth credentials in hosting settings and the exact public HTTPS callback URI. Google stays disabled while these are absent. |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | Backend configuration | Private API key and a Responses model with Structured Outputs. Local ranking remains available without them. |
+| `MCP_TOKEN` | Private stdio client environment | Scoped, expiring credential for an account. |
+| `TEST_DATABASE_URL` | CI and local tests | Separate PostgreSQL database for test schemas. |
+| `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `BACKEND_URL` | Local development | Docker Compose database credentials/port and Vite proxy target. |
+
+**How I checked:** Compared the template with the Express entry point, Compose file, Vite proxy, provider adapters and CI workflow. The local image ran as UID 1000 on Node.js 22.24.0 and listened on the overridden port. CI service containers are configured per job, with a connection variable assertion before the tests. Hosted GitHub Actions execution is pending.
+
+## When things fail
+
+- An unavailable database makes the running backend's health check return 503. If startup cannot connect to PostgreSQL, the app exits before listening.
+- Catalogue failures show a message and a retry control. A missing, timed-out or invalid model answer falls back to local ranking.
+- Render and Neon Free can idle. Public first-request latency is pending measurement after deployment.
+
+**How I checked:** The catalogue browser scenario interrupted one HTTP request and then retried against the real API. AC-13 and the browser recommendation test exercised the timeout and local result using a simulated model. Database failure behavior was checked in the server and health-handler code.
+
+## Four states of the catalogue
+
+| State | Evidence |
+| --- | --- |
+| Loading | [Catalogue skeleton](docs/screenshots/catalogue-loading.png) while Playwright delays a request |
+| Empty | [No matches](docs/screenshots/catalogue-empty.png) after filtering |
+| Error | [Network error and retry](docs/screenshots/catalogue-error.png) after interrupting one request |
+| Success | [Matching group](docs/screenshots/catalogue-success.png) returned by PostgreSQL |
+
+**How I checked:** Seven browser tests passed in Linux. They used the production build and a separate, seeded PostgreSQL schema. The first card stayed at the skeleton's position at 380, 768 and 1280 px. The sums of observed layout shifts in Linux were 0.00000, 0.00405 and 0.00266 respectively. The tested interactive controls measured at least 44 × 44 CSS pixels. See the [UI checklist](docs/UI.md).
+
+## Request waterfall
+
+One local Chromium navigation with an existing session, no artificial network delay. Values are relative to navigation start.
+
+| Request | Start (ms) | Response complete (ms) |
+| --- | ---: | ---: |
+| `/` | 0.0 | 2.2 |
+| JavaScript bundle | 5.1 | 10.7 |
+| CSS bundle | 5.2 | 9.9 |
+| `/api/auth/me` | 51.5 | 55.6 |
+| `/api/subjects` | 92.1 | 97.8 |
+| `/api/groups` | 92.2 | 99.7 |
+
+**How I checked:** The Playwright waterfall test printed navigation/resource timings from Chromium. The subject and group fetches begin together after session validation. These are local results; public cold and warm timings are pending.
+
+## Security checks
+
+- Production emits `Secure`, `HttpOnly` and `SameSite=Lax` for the browser session. OAuth callback URLs are configured explicitly and do not come from forwarded host headers. Public TLS and Render forwarded-header behavior are pending verification.
+- Test coverage exercises login, logout, local-session binding during Google linking, MCP credential expiry and organizer-only writes. Production dependencies still include the four existing high-severity Prisma audit entries documented in [USAGE.md](USAGE.md#dependency-audit).
+
+**How I checked:** Verified the production container's login response with a simulated `X-Forwarded-Proto: https` header and checked unauthorized access, authenticated access and old-cookie rejection after logout. Reviewed the trusted-hop setting against [Express proxy guidance](https://expressjs.com/en/guide/behind-proxies/) and [Render web service documentation](https://render.com/docs/web-services).
+
+## Known gaps by risk
+
+1. **High — dependency advisories.** The current Prisma CLI tree has two upstream advisories reported as four high-severity findings. A compatible remediation has not been validated.
+2. **High — public deployment pending.** Neon migration, Render health and HTML checks, hosted CI, and public TLS and cold-start timings await verification.
+3. **Medium — live provider checks pending.** No real Google OAuth or OpenAI request was attempted. The automated coverage uses simulated providers.
+
+**How I checked:** The Docker install reported the existing audit findings, no public URL has been set in the repository, and the test fixture has no live provider clients.
+
+## Model in production
+
+With per-request consent the app sends the discipline name, format/time preferences and up to 20 candidates with temporary IDs plus next meeting times. Emails, account IDs, real group IDs, titles, links and locations stay in the app. The adapter requests `store: false`. Missing settings, timeout, 429 or invalid candidates trigger deterministic local fallback. Availability is checked again after the model returns.
+
+Pricing example on 2026-12-13 for the candidate `gpt-5.4-mini`: $0.75 per million uncached input tokens and $4.50 per million output tokens. An illustrative 1,000 input and 150 output tokens would cost **$0.001425**. The token counts are assumptions. No production model or actual charge has been measured. [Model capabilities and prices](https://developers.openai.com/api/docs/models/gpt-5.4-mini)
+
+**How I checked:** AC-13 and AC-14 use a simulated client for a timeout, invalid candidate IDs and a group that becomes full. Playwright captured [waiting](docs/screenshots/recommendations-loading.png) and the [local result after a simulated timeout](docs/screenshots/recommendations-local.png).
+
+## MCP in production
+
+The project tools are stdio tools. They get an account from `MCP_TOKEN`, which is stored as a hash and expires after seven days. Search, personal group list and join use the same services as HTTP. A separately launched authorized MCP client can be configured with a database connection and a token for the intended account. No public MCP HTTP endpoint is planned.
+
+**How I checked:** Exercise 1 verifies the lecture protocol and tools. AC-8 starts the stdio process, verifies authorized calls and rejects reused membership and revoked credentials against the test database. Execution with the hosted Neon database is pending.

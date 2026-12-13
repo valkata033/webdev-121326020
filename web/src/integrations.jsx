@@ -21,7 +21,7 @@ function GoogleNotice() {
 
 export function GoogleLogin() {
   const status = useLoad(['/auth/google/status']);
-  return <div className="stack compact">
+  return <div className="stack compact google-login">
     <GoogleNotice />
     {status.data?.[0].enabled
       ? <a href="/api/auth/google/start" className="button secondary">Вход с Google</a>

@@ -45,13 +45,14 @@ export function Feedback({ error, success, loading }) {
   </>;
 }
 
-export function LoadState({ resource, cards = false, children }) {
+export function LoadState({ resource, cards = false, heading, children }) {
   if (resource.error) return <div className="panel stack">
     <Feedback error={resource.error} />
     <button className="button secondary fit" onClick={resource.reload}>Опитайте отново</button>
   </div>;
   if (resource.pending) return <div className="stack" aria-busy="true">
-    <p role="status">Зареждане…</p>
+    {heading ? <div className="results-heading"><h2>{heading}</h2><p role="status">Зареждане…</p></div>
+      : <p role="status">Зареждане…</p>}
     <div className={cards ? 'cards' : 'stack'} aria-hidden="true">
       {Array.from({ length: cards ? 3 : 1 }, (_, index) => <div key={index} className="panel skeleton" />)}
     </div>

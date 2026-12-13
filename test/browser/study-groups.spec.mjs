@@ -226,7 +226,7 @@ test('AC-7 two browsers racing for one seat see success and a full-group state',
   }
 });
 
-test('recommendation UI reports a local result and Google is disabled without configuration', async ({ page, request }, info) => {
+test('recommendation UI shows waiting and timeout fallback, with Google disabled', async ({ page, request }, info) => {
   const student = await account(request, 'recommendation');
   await page.goto('/login');
   await expect(page.getByRole('button', { name: 'Вход с Google · недостъпен' })).toBeDisabled();
@@ -234,20 +234,107 @@ test('recommendation UI reports a local result and Google is disabled without co
   const recommendations = page.getByRole('region', { name: 'Препоръки' });
   await recommendations.getByRole('button', { name: 'Настрой предпочитания' }).click();
   await recommendations.getByLabel('Дисциплина за препоръки').selectOption({ label: 'Web Development' });
-  let release;
-  const gate = new Promise((resolve) => { release = resolve; });
-  await page.route('**/api/recommendations', async (route) => {
-    await gate;
-    await route.continue();
-  }, { times: 1 });
-  try {
-    await recommendations.getByRole('button', { name: 'Покажи препоръки' }).click();
-    await expect(recommendations.getByRole('status')).toHaveText('Подготвяме препоръките…');
-    await page.screenshot({ path: info.outputPath('recommendations-loading.png') });
-  } finally {
-    release();
-  }
-  await expect(recommendations.getByRole('status')).toHaveText('Локално подреждане.');
+  await recommendations.getByRole('checkbox').check();
+  await recommendations.getByRole('button', { name: 'Покажи препоръки' }).click();
+  await expect(recommendations.getByRole('status')).toHaveText('Подготвяме препоръките…');
+  await recommendations.screenshot({ path: info.outputPath('recommendations-loading.png') });
+  await expect(recommendations.getByRole('status')).toContainText('Моделът не върна използваем резултат');
   await expect(recommendations.getByRole('link', { name: demo })).toBeVisible();
-  await page.screenshot({ path: info.outputPath('recommendations-local.png') });
+  await recommendations.screenshot({ path: info.outputPath('recommendations-local.png') });
+});
+
+test('catalogue reserves its first row and primary controls have 44px targets', async ({ page, request }) => {
+  const identity = await account(request, 'layout');
+  await page.request.post('/api/auth/login', { data: identity });
+  async function checkTargets() {
+    const sizes = await page.locator('header a, main a, button, input, select').evaluateAll((elements) =>
+      elements.filter((element) => element.getClientRects().length && !element.matches('.skip')).map((element) => {
+        const { width, height } = element.getBoundingClientRect();
+        return { label: element.textContent.trim().slice(0, 40) || element.name, width, height };
+      }));
+    expect(sizes.filter(({ width, height }) => width < 44 || height < 44)).toEqual([]);
+  }
+  await page.addInitScript(() => {
+    window.catalogueShift = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (!entry.hadRecentInput) window.catalogueShift += entry.value;
+      }
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  for (const width of [380, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    let release;
+    const pending = new Promise((resolve) => { release = resolve; });
+    await page.route((url) => url.pathname === '/api/groups', async (route) => {
+      await pending;
+      await route.continue();
+    }, { times: 1 });
+    await page.goto('/');
+    await expect(page.getByRole('status', { name: '', exact: true }).filter({ hasText: 'Зареждане…' })).toBeVisible();
+    const skeleton = await page.locator('.skeleton').first().boundingBox();
+    const heading = page.getByRole('heading', { name: 'Учебни групи', exact: true });
+    const before = await heading.boundingBox();
+    release();
+    await expect(page.getByRole('link', { name: demo })).toBeVisible();
+    const card = await page.locator('.group-card').first().boundingBox();
+    expect(Math.abs(skeleton.y - card.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs((await heading.boundingBox()).y - before.y)).toBeLessThanOrEqual(1);
+    const shift = await page.evaluate(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return window.catalogueShift;
+    });
+    console.log(`Catalogue at ${width}px: layout shift ${shift.toFixed(5)}; first card moved ${Math.abs(skeleton.y - card.y)}px`);
+    expect(shift).toBeLessThan(0.1);
+    await page.getByRole('button', { name: 'Настрой предпочитания' }).click();
+    await checkTargets();
+  }
+  await page.setViewportSize({ width: 380, height: 900 });
+  await page.getByRole('link', { name: demo }).click();
+  await expect(page.getByRole('heading', { name: demo })).toBeVisible();
+  await checkTargets();
+  await page.getByRole('link', { name: 'Моите групи' }).click();
+  await expect(page.getByRole('heading', { name: 'Все още нямате групи' })).toBeVisible();
+  await checkTargets();
+  await page.getByRole('link', { name: 'Нова група' }).click();
+  await expect(page.getByRole('button', { name: 'Запази групата' })).toBeVisible();
+  await checkTargets();
+  await page.getByRole('link', { name: 'Към каталога' }).click();
+  const groupTitle = 'Touch target test ' + randomUUID().slice(0, 8);
+  const group = await createGroup(page, groupTitle);
+  await page.getByRole('button', { name: 'Нова среща' }).click();
+  await expect(page.getByRole('button', { name: 'Запази срещата' })).toBeVisible();
+  await checkTargets();
+  await page.goto(group + '/edit');
+  await expect(page.getByRole('button', { name: 'Запази групата' })).toBeVisible();
+  await checkTargets();
+  await page.getByRole('link', { name: /Профил/ }).click();
+  await expect(page.getByRole('heading', { name: 'Профил' })).toBeVisible();
+  await checkTargets();
+  await page.getByRole('button', { name: 'Изход', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Вход', exact: true })).toBeVisible();
+  await checkTargets();
+  await page.getByRole('link', { name: 'Регистрирайте се' }).click();
+  await expect(page.getByRole('heading', { name: 'Създайте профил' })).toBeVisible();
+  await checkTargets();
+});
+
+test('records the real same-origin catalogue request waterfall', async ({ page, request }) => {
+  const identity = await account(request, 'waterfall');
+  await page.request.post('/api/auth/login', { data: identity });
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: demo })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Дисциплина' })).toBeEnabled();
+  const entries = await page.evaluate(() => performance.getEntries()
+    .filter((entry) => ['navigation', 'resource'].includes(entry.entryType))
+    .map((entry) => ({
+      route: new URL(entry.name).pathname,
+      fromMs: Number(entry.startTime.toFixed(1)),
+      toMs: Number(entry.responseEnd.toFixed(1)),
+    })));
+  const routeList = entries.map(({ route }) => route);
+  for (const route of ['/', '/api/auth/me', '/api/subjects', '/api/groups']) expect(routeList).toContain(route);
+  expect(routeList.some((route) => route.startsWith('/assets/') && route.endsWith('.js'))).toBe(true);
+  expect(routeList.some((route) => route.startsWith('/assets/') && route.endsWith('.css'))).toBe(true);
+  console.log('Catalogue request waterfall: ' + JSON.stringify(entries));
 });
