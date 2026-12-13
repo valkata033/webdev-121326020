@@ -1,0 +1,49 @@
+name: Regression evidence
+on:
+  push:
+    branches: ['verification/study-groups-*']
+permissions: { contents: read }
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: study_groups
+          POSTGRES_DB: study_groups_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432/tcp']
+        options: >-
+          --health-cmd "pg_isready -U study_groups -d study_groups_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql://study_groups@127.0.0.1:${{ job.services.postgres.ports[5432] }}/study_groups_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: npm ci
+      - name: Run regression assertions
+        shell: bash
+        run: |
+          case "$GITHUB_REF_NAME" in
+            *-red-r1|*-red-r3)
+              regression="${GITHUB_REF_NAME##*-}"
+              npx playwright install --with-deps chromium
+              npm run test:web -- --grep "${regression^^} "
+              ;;
+            *-red-r2|*-red-r4|*-red-r5)
+              regression="${GITHUB_REF_NAME##*-}"
+              node --test --test-name-pattern="${regression^^} " test/services.test.mjs
+              ;;
+            *-green)
+              node --test --test-name-pattern='R[245] ' test/services.test.mjs
+              npx playwright install --with-deps chromium
+              npm run test:web -- --grep 'R[13] '
+              ;;
+            *) exit 2 ;;
+          esac
