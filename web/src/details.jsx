@@ -137,6 +137,12 @@ function asLocalInput(value) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
+function meetingTime(value, original) {
+  if (original && value === asLocalInput(original)) return new Date(original);
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && asLocalInput(date) === value ? date : null;
+}
+
 function SessionForm({ session, save, cancel, pending }) {
   const [format, setFormat] = useState(session.format ?? 'ONLINE');
   const [error, setError] = useState(null);
@@ -145,8 +151,9 @@ function SessionForm({ session, save, cancel, pending }) {
   function submit(event) {
     event.preventDefault();
     const body = Object.fromEntries(new FormData(event.currentTarget));
-    const startsAt = new Date(body.startsAt);
-    const endsAt = new Date(body.endsAt);
+    const startsAt = meetingTime(body.startsAt, session.startsAt);
+    const endsAt = meetingTime(body.endsAt, session.endsAt);
+    if (!startsAt || !endsAt) return setError('Изберете съществуващ местен час.');
     if (!(startsAt < endsAt)) return setError('Краят на срещата трябва да е след началото.');
     setError(null);
     save({ ...body, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() });
