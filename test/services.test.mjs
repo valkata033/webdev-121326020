@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { once } from 'node:events';
+import { createApp } from '../src/http/app.mjs';
 import { authService, digest, randomToken } from '../src/services/auth.mjs';
 import { googleAuthService } from '../src/services/google-auth.mjs';
 import { mcpAuthService } from '../src/services/mcp-auth.mjs';
@@ -9,6 +11,43 @@ import { DomainError } from '../src/services/errors.mjs';
 import { googleProvider } from '../src/providers/google.mjs';
 import { openAIClient } from '../src/model/openai.mjs';
 import { studyService } from '../src/services/study.mjs';
+
+async function localApi(t, options) {
+  const server = createApp(options).listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  return 'http://127.0.0.1:' + server.address().port + '/api';
+}
+
+test('R2 AC-12 the API rejects impossible dates before creating or updating meetings', async (t) => {
+  const writes = [];
+  const record = (...args) => { writes.push(args); return {}; };
+  const api = await localApi(t, {
+    auth: { authenticate: () => ({ id: 'organizer' }) },
+    study: { schedule: record, updateSession: record },
+  });
+  const data = {
+    startsAt: '2027-02-29T10:00:00Z', endsAt: '2027-03-01T12:00:00Z',
+    format: 'IN_PERSON', location: 'Library',
+  };
+  for (const [method, suffix] of [['POST', ''], ['PUT', '/meeting']]) {
+    const url = api + '/groups/group/sessions' + suffix;
+    const response = await fetch(url, {
+      method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+    });
+    assert.equal(response.status, 400, method);
+    assert.match((await response.json()).error, /startsAt/);
+  }
+  assert.equal(writes.length, 0);
+
+  const valid = await fetch(api + '/groups/group/sessions', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...data, startsAt: '2028-02-29T10:00:00+02:00', endsAt: '2028-02-29T11:00:00+02:00' }),
+  });
+  assert.equal(valid.status, 201);
+  await valid.json();
+  assert.equal(writes[0][2].startsAt.toISOString(), '2028-02-29T08:00:00.000Z');
+});
 
 test('local accounts persist only hashes and revoke sessions on logout', async () => {
   let user;
