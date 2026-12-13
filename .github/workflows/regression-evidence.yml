@@ -25,6 +25,9 @@ jobs:
         with:
           node-version: '22.x'
       - run: npm ci
+      - name: Install Chromium
+        if: endsWith(github.ref_name, '-red-r1') || endsWith(github.ref_name, '-red-r3') || endsWith(github.ref_name, '-green')
+        run: npx playwright install --with-deps chromium
       - name: Run regression assertions
         shell: bash
         env:
@@ -33,7 +36,6 @@ jobs:
           case "$GITHUB_REF_NAME" in
             *-red-r1|*-red-r3)
               regression="${GITHUB_REF_NAME##*-}"
-              npx playwright install --with-deps chromium
               npm run test:web -- --grep "${regression^^} "
               ;;
             *-red-r2|*-red-r4|*-red-r5)
@@ -42,7 +44,6 @@ jobs:
               ;;
             *-green)
               node --test --test-name-pattern='R[245] ' test/services.test.mjs
-              npx playwright install --with-deps chromium
               npm run test:web -- --grep 'R[13] '
               ;;
             *) exit 2 ;;
