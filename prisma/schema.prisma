@@ -1,0 +1,106 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Format {
+  ONLINE
+  IN_PERSON
+}
+
+model User {
+  id              String             @id @default(uuid())
+  email           String             @unique
+  passwordHash    String?
+  identities      ExternalIdentity[]
+  sessions        Session[]
+  memberships     Membership[]
+  organizedGroups StudyGroup[]
+  mcpCredential   McpCredential?
+}
+
+model ExternalIdentity {
+  provider String
+  subject  String
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, subject])
+  @@unique([provider, userId])
+  @@index([userId])
+}
+
+model OAuthFlow {
+  stateHash   String   @id
+  verifier    String
+  nonce       String
+  sessionHash String?
+  expiresAt   DateTime
+
+  @@index([expiresAt])
+}
+
+model McpCredential {
+  tokenHash String   @id
+  userId    String   @unique
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Session {
+  tokenHash String   @id
+  userId    String
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Subject {
+  id     String       @id @default(uuid())
+  name   String       @unique
+  groups StudyGroup[]
+}
+
+model StudyGroup {
+  id            String         @id @default(uuid())
+  title         String
+  format        Format
+  capacity      Int
+  subjectId     String
+  organizerId   String
+  subject       Subject        @relation(fields: [subjectId], references: [id])
+  organizer     User           @relation(fields: [organizerId], references: [id])
+  memberships   Membership[]
+  studySessions StudySession[]
+
+  @@index([subjectId, format])
+  @@index([organizerId])
+}
+
+model Membership {
+  groupId String
+  userId  String
+  group   StudyGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user    User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+  @@index([userId])
+}
+
+model StudySession {
+  id       String     @id @default(uuid())
+  groupId  String
+  startsAt DateTime
+  endsAt   DateTime
+  format   Format
+  location String?
+  link     String?
+  group    StudyGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, startsAt])
+}

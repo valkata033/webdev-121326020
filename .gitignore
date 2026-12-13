@@ -16,6 +16,7 @@ __pycache__/
 dist/
 build/
 coverage/
+test-results/
 
 # editor and OS files
 .DS_Store

@@ -1,0 +1,12 @@
+**
+!package.json
+!package-lock.json
+!prisma/
+!prisma/schema.prisma
+!src/
+!src/**
+!web/
+!web/**
+web/dist/
+web/node_modules/
+**/.env*

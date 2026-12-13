@@ -9,6 +9,20 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: study_groups
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: study_groups_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U study_groups -d study_groups_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
 
@@ -21,8 +35,11 @@ jobs:
 
       - name: Node tests
         if: hashFiles('package.json') != ''
+        env:
+          TEST_DATABASE_URL: postgresql://study_groups:ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/study_groups_test
         run: |
           if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          node -e "if (!process.env.TEST_DATABASE_URL) throw new Error('PostgreSQL is required in CI')"
           npm test
 
       - name: Set up Python
@@ -68,6 +85,20 @@ jobs:
   # cannot find the code somebody looked at badly.
   coverage:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: study_groups
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: study_groups_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U study_groups -d study_groups_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
 
@@ -79,8 +110,11 @@ jobs:
 
       - name: Node coverage
         if: hashFiles('package.json') != ''
+        env:
+          TEST_DATABASE_URL: postgresql://study_groups:ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/study_groups_test
         run: |
           if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          node -e "if (!process.env.TEST_DATABASE_URL) throw new Error('PostgreSQL is required in CI')"
           # Your own script wins, if you have one: a project on Vitest or Jest is not wrong.
           if node -e "process.exit(require('./package.json').scripts?.coverage ? 0 : 1)"; then
             npm run coverage
