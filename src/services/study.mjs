@@ -9,6 +9,14 @@ async function requireSubject(data, subjectId) {
   if (!(await data.subject(subjectId))) throw new DomainError('missing', 'Subject not found.');
 }
 
+function requireTimeOrder({ startsAt, endsAt }) {
+  if (startsAt >= endsAt) throw new DomainError('invalid', 'End must be after start.');
+}
+
+async function requireSession(actions, id) {
+  if (!(await actions.session(id))) throw new DomainError('missing', 'Study session not found.');
+}
+
 export function studyService(data) {
   const withGroup = (id, work) => data.withGroup(id, (group, actions) => work(requireGroup(group), actions));
   const organize = (id, userId, work) => withGroup(id, (group, actions) => {
@@ -52,8 +60,17 @@ export function studyService(data) {
       return actions.update({ organizerId });
     }),
     schedule: (id, userId, input) => organize(id, userId, (_group, actions) => {
-      if (input.startsAt >= input.endsAt) throw new DomainError('invalid', 'End must be after start.');
+      requireTimeOrder(input);
       return actions.schedule(input);
+    }),
+    updateSession: (id, userId, sessionId, input) => organize(id, userId, async (_group, actions) => {
+      requireTimeOrder(input);
+      await requireSession(actions, sessionId);
+      return actions.updateSession(sessionId, { location: null, link: null, ...input });
+    }),
+    removeSession: (id, userId, sessionId) => organize(id, userId, async (_group, actions) => {
+      await requireSession(actions, sessionId);
+      return actions.removeSession(sessionId);
     }),
   };
 }

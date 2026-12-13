@@ -1,11 +1,12 @@
 import express from 'express';
+import { join } from 'node:path';
 import { DomainError } from '../services/errors.mjs';
 import { credentials, format, groupInput, sessionInput, string } from './input.mjs';
 
 const cookieName = 'study_session';
 const statuses = { invalid: 400, unauthorized: 401, forbidden: 403, missing: 404, conflict: 409 };
 
-export function createApp({ auth, study, health, secureCookies = false }) {
+export function createApp({ auth, study, health, secureCookies = false, webRoot }) {
   const app = express();
   const api = express.Router();
   const cookie = { httpOnly: true, sameSite: 'lax', secure: secureCookies, path: '/' };
@@ -77,6 +78,21 @@ export function createApp({ auth, study, health, secureCookies = false }) {
   api.post('/groups/:id/sessions', async (req, res) => {
     res.status(201).json(await study.schedule(req.params.id, req.user.id, sessionInput(req.body)));
   });
+  api.put('/groups/:id/sessions/:sessionId', async (req, res) => {
+    const { id, sessionId } = req.params;
+    res.json(await study.updateSession(id, req.user.id, sessionId, sessionInput(req.body)));
+  });
+  api.delete('/groups/:id/sessions/:sessionId', async (req, res) => {
+    const { id, sessionId } = req.params;
+    await study.removeSession(id, req.user.id, sessionId);
+    res.status(204).end();
+  });
+  api.use((_req, res) => res.status(404).json({ error: 'Endpoint not found.' }));
+  if (webRoot) {
+    app.use(express.static(webRoot, { index: false }));
+    app.get(['/', '/login', '/register', '/groups/new', '/groups/:id', '/groups/:id/edit', '/my-groups'],
+      (_req, res) => res.sendFile(join(webRoot, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } }));
+  }
   app.use((_req, res) => res.status(404).json({ error: 'Endpoint not found.' }));
   app.use((error, _req, res, _next) => {
     if (error instanceof DomainError) return res.status(statuses[error.code]).json({ error: error.message });

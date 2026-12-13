@@ -32,8 +32,20 @@ export function repository(db) {
       return groups.map(present);
     },
     async group(id) {
-      const group = await db.studyGroup.findUnique({ where: { id }, include: view });
-      return group && present(group);
+      const group = await db.studyGroup.findUnique({
+        where: { id },
+        include: {
+          ...view,
+          memberships: { select: { user: { select: { id: true, email: true } } } },
+        },
+      });
+      if (!group) return null;
+      const { memberships, ...details } = group;
+      const participants = memberships.map(({ user }) => ({
+        id: user.id,
+        label: user.email.split('@')[0],
+      })).sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+      return { ...present(details), participants };
     },
     async createGroup(data) {
       return present(await db.studyGroup.create({
@@ -56,6 +68,11 @@ export function repository(db) {
           })),
           remove: () => tx.studyGroup.delete({ where: { id } }),
           schedule: (data) => tx.studySession.create({ data: { ...data, groupId: id } }),
+          session: (sessionId) => tx.studySession.findFirst({ where: { id: sessionId, groupId: id } }),
+          updateSession: (sessionId, data) => tx.studySession.update({
+            where: { id: sessionId, groupId: id }, data,
+          }),
+          removeSession: (sessionId) => tx.studySession.delete({ where: { id: sessionId, groupId: id } }),
         });
       }, { isolationLevel: 'ReadCommitted' });
     },

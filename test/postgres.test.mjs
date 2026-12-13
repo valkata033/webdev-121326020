@@ -185,7 +185,26 @@ test('Express and PostgreSQL acceptance tests', { skip: !databaseUrl && 'Set TES
     assert.equal(result.status, 201);
     const detail = await request('/api/groups/' + group.id, { cookie: first.cookie });
     assert.deepEqual(detail.body.studySessions, [result.body]);
+    assert.deepEqual(
+      new Set(detail.body.participants.map(({ id }) => id)),
+      new Set([owner.id, first.id]),
+    );
+    assert.ok(detail.body.participants.every(({ label }) => !label.includes('@')));
     assert.equal(await db.studySession.count({ where: { groupId: group.id, id: result.body.id } }), 1);
+    const meetingPath = path + '/' + result.body.id;
+    const onCampus = { ...body, format: 'IN_PERSON', location: 'Library' };
+    assert.equal((await request(meetingPath, { method: 'PUT', body: onCampus, cookie: first.cookie })).status, 403);
+    assert.equal((await request(meetingPath, { method: 'DELETE', cookie: first.cookie })).status, 403);
+    const anotherGroup = await create();
+    const wrongPath = '/api/groups/' + anotherGroup.id + '/sessions/' + result.body.id;
+    assert.equal((await request(wrongPath, { method: 'DELETE', cookie: owner.cookie })).status, 404);
+    const edited = await request(meetingPath, { method: 'PUT', body: onCampus, cookie: owner.cookie });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.body.link, null);
+    assert.equal(edited.body.location, 'Library');
+    assert.equal((await request(meetingPath, { method: 'DELETE', cookie: owner.cookie })).status, 204);
+    assert.equal(await db.studySession.count({ where: { groupId: group.id } }), 0);
+    assert.equal((await request(path, { method: 'POST', body, cookie: owner.cookie })).status, 201);
     const removed = await request('/api/groups/' + group.id, { method: 'DELETE', cookie: owner.cookie });
     assert.equal(removed.status, 204);
     assert.equal(await db.studySession.count({ where: { groupId: group.id } }), 0);

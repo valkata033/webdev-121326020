@@ -8,13 +8,15 @@ Study Groups helps TU-Sofia students find, join and organize study groups and se
 ## Commands
 - Use Node.js 22.9+ (CI uses 22.x). Install with `npm ci` and generate Prisma Client with `npm run db:generate`.
 - Start PostgreSQL with `docker compose up -d --wait db`. With `DATABASE_URL` set, run `npm run db:migrate`, `npm run db:seed`, then `npm start`.
+- Use `npm run dev:web` for Vite and `npm run build` before `npm start` to serve the frontend from Express.
 - Run the lecture MCP server: `npm run --silent mcp`.
 - Check the Exercise 2 specification: `node checks/ex2.mjs`.
 - Test the lecture MCP server: `node mcp-server/check.mjs -- node mcp-server/server.js`.
 - Run `npm test` for the course and backend tests. Set `TEST_DATABASE_URL` and run `npm run test:integration` for PostgreSQL acceptance tests. See [USAGE.md](USAGE.md).
+- Install Chromium via `npx playwright install chromium`, then run `npm run test:web` with `TEST_DATABASE_URL` for browser acceptance tests.
 
 ## Conventions
-- Backend folders are `src/http/` for Express, `src/services/` for business rules, `src/data/` for Prisma access and `prisma/` for schema and migrations. React/Vite is planned in `web/`.
+- Backend folders are `src/http/` for Express, `src/services/` for business rules, `src/data/` for Prisma access and `prisma/` for schema and migrations. React/Vite lives in `web/`.
 - Validate transport input at the boundary. Services return domain errors, and HTTP handlers map them to status codes and readable messages.
 
 ## Layers

@@ -44,6 +44,7 @@ test('local accounts persist only hashes and revoke sessions on logout', async (
 test('group service enforces membership, capacity and organizer rules', async () => {
   const members = new Set(['owner']);
   let group = { id: 'group', organizerId: 'owner', capacity: 2, availableSeats: 1 };
+  let meeting;
   const actions = {
     subject: (id) => id === 'subject',
     member: (id) => members.has(id),
@@ -52,6 +53,9 @@ test('group service enforces membership, capacity and organizer rules', async ()
     update: (input) => Object.assign(group, input),
     remove: () => { group = null; },
     schedule: (input) => input,
+    session: (id) => id === 'meeting' && meeting,
+    updateSession: (_id, input) => { meeting = input; return meeting; },
+    removeSession: () => { meeting = null; },
   };
   const service = studyService({
     subject: actions.subject,
@@ -82,6 +86,13 @@ test('group service enforces membership, capacity and organizer rules', async ()
   await service.update('group', 'owner', { title: 'Practice' });
   await assert.rejects(service.schedule('group', 'owner', { startsAt: 2, endsAt: 1 }), { code: 'invalid' });
   assert.deepEqual(await service.schedule('group', 'owner', { startsAt: 1, endsAt: 2 }), { startsAt: 1, endsAt: 2 });
+  const sessionInput = { startsAt: 1, endsAt: 2, location: 'Lab' };
+  await assert.rejects(service.updateSession('group', 'owner', 'meeting', sessionInput), { code: 'missing' });
+  meeting = { ...sessionInput, link: 'https://example.invalid' };
+  assert.deepEqual(await service.updateSession('group', 'owner', 'meeting', sessionInput), { ...sessionInput, link: null });
+  await assert.rejects(service.removeSession('group', 'member', 'meeting'), { code: 'forbidden' });
+  await service.removeSession('group', 'owner', 'meeting');
+  assert.equal(meeting, null);
   assert.equal((await service.transfer('group', 'owner', 'member')).organizerId, 'member');
   await service.leave('group', 'owner');
   assert.deepEqual([...members], ['member']);

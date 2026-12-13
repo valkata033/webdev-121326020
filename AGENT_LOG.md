@@ -36,3 +36,12 @@ One entry per agent session, newest at the bottom. Be honest: what went wrong is
 - Exercise 1 passed 12/12 and Exercise 2 passed 32/32. The unchanged Exercise 3 check passed 8/18 on Windows. The direct npm invocation returned ENOENT, and the remaining failures concern the unimplemented model, project MCP and their acceptance tests, plus Google authentication traceability.
 - Local coverage with PostgreSQL was 100% in services and 95.67% overall by lines. Without a test database, overall line coverage was 41.18%, below the unchanged CI threshold.
 - Google OAuth, the model feature, project MCP tools and React remain future work. The lecture MCP tools and teacher checks were preserved.
+
+## 2026-12-13 · Exercise 3 frontend, stage 2
+
+- Implemented the Bulgarian React and Vite frontend against the existing Express API. The Vite proxy and Express production build both use the same-origin session cookie.
+- Added participant labels to group details and organizer-only editing and cancellation of meetings. The existing PostgreSQL schema supports the changes without a new migration.
+- Browser verification caught a navigation race that could hide the logout confirmation. Keeping the confirmation in session UI state resolved it. Tests also wait for the registration heading before filling controls shared with the login screen.
+- All four Chromium scenarios passed. They verified catalogue loading, empty, error and success states, viewport widths of 380, 768 and 1280 pixels, and keyboard sign-in, joining and sign-out. The suite writes four screenshots to the ignored test results directory.
+- Verified Vite on port 5173 and Express on port 3010 against the demo database. The PostgreSQL suite passed 12 test results; the existing checks reported 12/12 for Exercise 1, 32/32 for Exercise 2 and 8/18 for Exercise 3 on Windows.
+- npm audit reported four high-severity findings in the existing Prisma CLI dependency tree. An audit-recommended major Prisma upgrade and hosted CI database provisioning remain outside this stage.
