@@ -1,0 +1,64 @@
+const view = {
+  _count: { select: { memberships: true } },
+  studySessions: { orderBy: [{ startsAt: 'asc' }, { id: 'asc' }] },
+};
+
+function present({ _count, ...group }) {
+  return { ...group, availableSeats: group.capacity - _count.memberships };
+}
+
+export function repository(db) {
+  return {
+    async createUser(data) {
+      try {
+        return await db.user.create({ data, select: { id: true, email: true } });
+      } catch (error) {
+        if (error.code === 'P2002') return null;
+        throw error;
+      }
+    },
+    userByEmail: (email) => db.user.findUnique({ where: { email } }),
+    createSession: (data) => db.session.create({ data }),
+    session: (tokenHash) => db.session.findUnique({
+      where: { tokenHash }, include: { user: { select: { id: true, email: true } } },
+    }),
+    deleteSession: (tokenHash) => db.session.deleteMany({ where: { tokenHash } }),
+    subjects: () => db.subject.findMany({ orderBy: { name: 'asc' } }),
+    subject: (id) => db.subject.findUnique({ where: { id } }),
+    async groups(where) {
+      const groups = await db.studyGroup.findMany({
+        where, include: view, orderBy: [{ title: 'asc' }, { id: 'asc' }],
+      });
+      return groups.map(present);
+    },
+    async group(id) {
+      const group = await db.studyGroup.findUnique({ where: { id }, include: view });
+      return group && present(group);
+    },
+    async createGroup(data) {
+      return present(await db.studyGroup.create({
+        data: { ...data, memberships: { create: { userId: data.organizerId } } }, include: view,
+      }));
+    },
+    withGroup(id, work) {
+      return db.$transaction(async (tx) => {
+        // Serialize writes that check capacity, membership or organizer.
+        await tx.$queryRaw`SELECT id FROM "StudyGroup" WHERE id = ${id} FOR UPDATE`;
+        const group = await tx.studyGroup.findUnique({ where: { id }, include: view });
+        const key = (userId) => ({ groupId_userId: { groupId: id, userId } });
+        return work(group && present(group), {
+          member: (userId) => tx.membership.findUnique({ where: key(userId) }),
+          join: (userId) => tx.membership.create({ data: { groupId: id, userId } }),
+          leave: (userId) => tx.membership.delete({ where: key(userId) }),
+          subject: (subjectId) => tx.subject.findUnique({ where: { id: subjectId } }),
+          update: async (data) => present(await tx.studyGroup.update({
+            where: { id }, data, include: view,
+          })),
+          remove: () => tx.studyGroup.delete({ where: { id } }),
+          schedule: (data) => tx.studySession.create({ data: { ...data, groupId: id } }),
+        });
+      }, { isolationLevel: 'ReadCommitted' });
+    },
+    ping: () => db.$queryRaw`SELECT 1`,
+  };
+}

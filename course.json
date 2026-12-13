@@ -3,6 +3,9 @@
 
   "//mcp": "Exercise 1. The command that starts your MCP server, from this folder. An npm script is the tidiest: add \"mcp\": \"node mcp-server/server.js\" to package.json and leave this as it is.",
   "mcp": "npm run mcp",
+  "start": "npm start",
+  "test": "npm test",
+  "testIntegration": "npm run test:integration",
 
   "//liveUrl": "Exercise 4. Where your deployed application answers, with no trailing slash.",
   "liveUrl": ""

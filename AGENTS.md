@@ -6,14 +6,15 @@ Read this file at the start of every session. Keep it short and correct; update 
 Study Groups helps TU-Sofia students find, join and organize study groups and sessions. See [SPEC.md](SPEC.md).
 
 ## Commands
-- Install: No application dependencies at this stage. Run the checks with Node.js 22 from the repository root.
+- Use Node.js 22.9+ (CI uses 22.x). Install with `npm ci` and generate Prisma Client with `npm run db:generate`.
+- Start PostgreSQL with `docker compose up -d --wait db`. With `DATABASE_URL` set, run `npm run db:migrate`, `npm run db:seed`, then `npm start`.
 - Run the lecture MCP server: `npm run --silent mcp`.
 - Check the Exercise 2 specification: `node checks/ex2.mjs`.
 - Test the lecture MCP server: `node mcp-server/check.mjs -- node mcp-server/server.js`.
-- Run `npm test` to check the Exercise 2 specification and the Exercise 1 MCP server. Application startup, application tests and coverage are pending.
+- Run `npm test` for the course and backend tests. Set `TEST_DATABASE_URL` and run `npm run test:integration` for PostgreSQL acceptance tests. See [USAGE.md](USAGE.md).
 
 ## Conventions
-- Planned folders are `web/` for React/Vite, `src/http/` for Express, `src/services/` for business rules, `src/data/` for Prisma access and `prisma/` for schema and migrations.
+- Backend folders are `src/http/` for Express, `src/services/` for business rules, `src/data/` for Prisma access and `prisma/` for schema and migrations. React/Vite is planned in `web/`.
 - Validate transport input at the boundary. Services return domain errors, and HTTP handlers map them to status codes and readable messages.
 
 ## Layers

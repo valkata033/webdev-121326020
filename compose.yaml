@@ -1,0 +1,19 @@
+name: study-groups-121326020
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: study_groups
+      POSTGRES_DB: study_groups
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - study_groups_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "study_groups", "-d", "study_groups"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+volumes:
+  study_groups_data:
