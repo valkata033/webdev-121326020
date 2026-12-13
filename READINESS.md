@@ -2,9 +2,9 @@
 
 ## Live URL
 
-Public deployment is pending. The selected hosts are Render Free for the single Express/React origin and Neon Free for PostgreSQL. `course.json` deliberately has an empty `liveUrl` until the public address is verified. Follow the [deployment instructions](USAGE.md#deploy-on-render-free-with-neon-free).
+The public deployment is [Study Groups on Render](https://study-groups-vwg1.onrender.com), with Express and React at one origin and Neon PostgreSQL. `course.json` records this address. The deployment operator confirmed that the Neon migrations applied successfully. Follow the [deployment instructions](USAGE.md#deploy-on-render-free-with-neon-free).
 
-**How I checked:** Built `study-groups:exercise4` locally and ran it on `http://127.0.0.1:3018` with `PORT=8080` inside the container. Both migrations and the seed ran in a new schema in `study_groups_test`. The running image returned 200 from `/health`, `/`, both bundled assets and a direct React group URL. The HTML had the Study Groups title. Register/login returned 201/200, the authenticated catalogue returned the seeded group, and the signed-in unknown API route returned 404. After deploy, repeat the checks over HTTPS with `node checks/ex4.mjs`.
+**How I checked:** On 2026-12-13 the public HTTPS origin returned 200 from `/health`, `/`, both bundled assets and a direct group URL. The health payload was `{"status":"ok"}` and the page title was `Study Groups · ТУ-София`. A synthetic account registered and signed in over HTTPS. The authenticated API returned three subjects, two groups, group details and an empty personal group list. Local recommendations returned 200. Logout returned 204 and the old cookie returned 401. The synthetic account remains in the hosted database with its session revoked.
 
 ## Environment variables
 
@@ -21,13 +21,13 @@ Public deployment is pending. The selected hosts are Render Free for the single 
 | `TEST_DATABASE_URL` | CI and local tests | Separate PostgreSQL database for test schemas. |
 | `POSTGRES_PASSWORD`, `POSTGRES_PORT`, `BACKEND_URL` | Local development | Docker Compose database credentials/port and Vite proxy target. |
 
-**How I checked:** Compared the template with the Express entry point, Compose file, Vite proxy, provider adapters and CI workflow. The local image ran as UID 1000 on Node.js 22.24.0 and listened on the overridden port. CI service containers are configured per job, with a connection variable assertion before the tests. Hosted GitHub Actions execution is pending.
+**How I checked:** Compared the template with the Express entry point, Compose file, Vite proxy, provider adapters and CI workflow. The local image ran as UID 1000 on Node.js 22.24.0 and listened on the overridden port. Hosted GitHub Actions passed all four jobs (`test`, `coverage`, `mcp`, `spec`) on deployment commit `447f554`. [GitHub Actions run](https://github.com/valkata033/webdev-121326020/actions/runs/49130304381)
 
 ## When things fail
 
 - An unavailable database makes the running backend's health check return 503. If startup cannot connect to PostgreSQL, the app exits before listening.
 - Catalogue failures show a message and a retry control. A missing, timed-out or invalid model answer falls back to local ranking.
-- Render and Neon Free can idle. Public first-request latency is pending measurement after deployment.
+- Render and Neon Free can idle. A controlled public cold-start measurement is pending.
 
 **How I checked:** The catalogue browser scenario interrupted one HTTP request and then retried against the real API. AC-13 and the browser recommendation test exercised the timeout and local result using a simulated model. Database failure behavior was checked in the server and health-handler code.
 
@@ -55,22 +55,22 @@ One local Chromium navigation with an existing session, no artificial network de
 | `/api/subjects` | 92.1 | 97.8 |
 | `/api/groups` | 92.2 | 99.7 |
 
-**How I checked:** The Playwright waterfall test printed navigation/resource timings from Chromium. The subject and group fetches begin together after session validation. These are local results; public cold and warm timings are pending.
+**How I checked:** The Playwright waterfall test printed navigation/resource timings from Chromium. The subject and group fetches begin together after session validation. Separately, a sequential public HTTPS smoke run measured response headers at 307 ms for `/health`, 94 ms for `/`, 167 ms for the JS asset, 379 ms for CSS, 126 ms for subjects and 80 ms for the catalogue. Those samples combine network and server time and do not establish cold-start latency.
 
 ## Security checks
 
-- Production emits `Secure`, `HttpOnly` and `SameSite=Lax` for the browser session. OAuth callback URLs are configured explicitly and do not come from forwarded host headers. Public TLS and Render forwarded-header behavior are pending verification.
+- Production emits `Secure`, `HttpOnly` and `SameSite=Lax` for the browser session. OAuth callback URLs come from explicit configuration. Public HTTPS and the cookie attributes were verified through Render. Internal forwarded-header handling was reviewed in configuration.
 - Test coverage exercises login, logout, local-session binding during Google linking, MCP credential expiry and organizer-only writes. Production dependencies still include the four existing high-severity Prisma audit entries documented in [USAGE.md](USAGE.md#dependency-audit).
 
-**How I checked:** Verified the production container's login response with a simulated `X-Forwarded-Proto: https` header and checked unauthorized access, authenticated access and old-cookie rejection after logout. Reviewed the trusted-hop setting against [Express proxy guidance](https://expressjs.com/en/guide/behind-proxies/) and [Render web service documentation](https://render.com/docs/web-services).
+**How I checked:** Inspected the public HTTPS login response header and checked unauthorized access, authenticated access and old-cookie rejection after logout. Reviewed the trusted-hop setting against [Express proxy guidance](https://expressjs.com/en/guide/behind-proxies/) and [Render web service documentation](https://render.com/docs/web-services).
 
 ## Known gaps by risk
 
 1. **High — dependency advisories.** The current Prisma CLI tree has two upstream advisories reported as four high-severity findings. A compatible remediation has not been validated.
-2. **High — public deployment pending.** Neon migration, Render health and HTML checks, hosted CI, and public TLS and cold-start timings await verification.
-3. **Medium — live provider checks pending.** No real Google OAuth or OpenAI request was attempted. The automated coverage uses simulated providers.
+2. **Medium — live provider checks pending.** Google sign-in reports disabled on the public service. The OpenAI path has not been exercised with real provider consent and credentials. The production smoke confirmed local recommendations.
+3. **Medium — cold starts.** Response samples exist for the running public service. A controlled cold-start measurement is still open.
 
-**How I checked:** The Docker install reported the existing audit findings, no public URL has been set in the repository, and the test fixture has no live provider clients.
+**How I checked:** The Docker install reported the existing audit findings. The public Google status endpoint returned `enabled: false`, and the recommendation request explicitly used `allowProvider: false`. There was no controlled idle interval before the public smoke run.
 
 ## Model in production
 

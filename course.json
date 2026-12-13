@@ -8,5 +8,5 @@
   "testIntegration": "npm run test:integration",
 
   "//liveUrl": "Exercise 4. Where your deployed application answers, with no trailing slash.",
-  "liveUrl": ""
+  "liveUrl": "https://study-groups-vwg1.onrender.com"
 }

@@ -12,6 +12,7 @@ One row per agent session. In Gemini CLI, type `/stats` before you quit and copy
 | 2026-12-13 | Codex (Exercise 3 React UI and browser tests) | — | — | — | — |
 | 2026-12-13 | Codex (Exercise 3 Google, recommendations and MCP) | — | — | — | — |
 | 2026-12-13 | Codex (Exercise 4 Docker, CI and deployment readiness) | — | — | — | — |
+| 2026-12-13 | Codex (public Render verification and CI) | — | — | — | — |
 
 Token, credit and cost figures for the Codex sessions were unavailable.
 
@@ -126,6 +127,8 @@ Replace the sample email with the account to authorize. For an MCP client launch
 The four npm entries arise from two advisories, `deepmerge-ts <8.0.0` and `effect <=3.22.0`, propagated through `@prisma/config` and `prisma`. The current lock retains Prisma even for `--omit=dev` through the optional peer of `@prisma/client`. npm suggests Prisma 7.10.1, but that release still declares Effect 3.20.0. Test a matched Prisma CLI/client upgrade on an isolated branch with a supported patched Effect, regenerate the client, verify migration parity and run the complete PostgreSQL and browser suites before deployment. An upstream Prisma release pinning both corrected packages avoids a transitive override. [DeepmergeTS advisory](https://github.com/advisories/GHSA-ggr8-5vv4-36mx), [Effect advisory](https://github.com/advisories/GHSA-7589-6fvf-x4pw), [Prisma v7 upgrade guide](https://www.prisma.io/docs/orm/more/upgrade-guides/upgrading-versions/upgrading-to-prisma-7)
 
 ## Deploy on Render Free with Neon Free
+
+The public instance is [Study Groups](https://study-groups-vwg1.onrender.com). On 2026-12-13, the HTTPS health route, home page, static assets, registration, login, catalogue and group detail, local recommendations and logout were checked on the live service. Google sign-in reported disabled; there was no live OpenAI call. The operator confirmed that Neon migrations succeeded. The unchanged Exercise 4 checker passed all 34 checks in Linux, including the public URL checks. See [READINESS.md](READINESS.md) for measured results.
 
 1. In the [Neon Console](https://console.neon.tech), create a **Free** project. Choose a region near the Render service and create a database for the public demo, for example `study_groups`. Open **Connect**, select its branch, database and role, and copy the **direct** TLS connection string. Keep the provider's SSL parameters. Keep `study_groups_test` in local or CI PostgreSQL. [Neon connection instructions](https://neon.com/docs/connect/connect-from-any-app)
 2. From the approved release checkout, install the locked dependencies and run the migrations once using the direct Neon URL. The optional seed creates the public demo catalogue. In PowerShell, enter the URL into that process without echoing it.
