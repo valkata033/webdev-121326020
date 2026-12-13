@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { once } from 'node:events';
 import { createApp } from '../src/http/app.mjs';
+import { callProjectTool, projectTools } from '../mcp-server/project-tools.mjs';
 import { authService, digest, randomToken } from '../src/services/auth.mjs';
 import { googleAuthService } from '../src/services/google-auth.mjs';
 import { mcpAuthService } from '../src/services/mcp-auth.mjs';
@@ -47,6 +48,29 @@ test('R2 AC-12 the API rejects impossible dates before creating or updating meet
   assert.equal(valid.status, 201);
   await valid.json();
   assert.equal(writes[0][2].startsAt.toISOString(), '2028-02-29T08:00:00.000Z');
+});
+
+test('R4 catalogue and join normalize identifiers consistently across HTTP and MCP', async (t) => {
+  const user = { id: 'student' };
+  const group = { id: 'group', title: 'Study group', subjectId: 'math', format: 'ONLINE', availableSeats: 2, capacity: 3 };
+  const joins = [];
+  const study = {
+    groups: ({ subjectId }) => subjectId === 'math' ? [group] : [],
+    join: (id, actor) => { joins.push([id, actor]); return group; },
+  };
+  const api = await localApi(t, { auth: { authenticate: () => user }, study });
+  const services = { mcpAuth: { authenticate: () => user }, study };
+  const tool = (name, args) => callProjectTool(projectTools.find((item) => item.name === name), args, services, 'test');
+  const catalogue = await fetch(api + '/groups?subjectId=%20math%20');
+  assert.equal(catalogue.status, 200);
+  assert.deepEqual(await catalogue.json(), [group]);
+  assert.deepEqual(await tool('search_study_groups', { subjectId: ' math ' }), [group]);
+
+  const join = await fetch(api + '/groups/%20group%20/members', { method: 'POST' });
+  assert.equal(join.status, 201);
+  await join.json();
+  assert.deepEqual(await tool('join_study_group', { groupId: ' group ' }), { groupId: 'group', joined: true });
+  assert.deepEqual(joins, [['group', 'student'], ['group', 'student']]);
 });
 
 test('local accounts persist only hashes and revoke sessions on logout', async () => {
